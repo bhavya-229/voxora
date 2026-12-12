@@ -1,0 +1,8 @@
+Service/Component,Description,Port,API Key (masked),Endpoint/URL,Environment,Access Level,Owner/Contact,Notes
+Backend API,Express server for chat & widget,3001,-,http://localhost:3001,dev,internal,Team Backend,"Main HTTP API"
+WebSocket (Socket.io),Real‑time channel for demo widget,3002,-,http://localhost:3002,dev,internal,Team Backend,"Used by DemoPage.jsx"
+Qdrant Vector DB,Vector similarity store,6333,qdrant_************,http://localhost:6333,dev,internal,Team Data,"Vector store for embeddings"
+Hugging Face Inference,LLM / embedding service,-,hf_************,https://api-inference.huggingface.co,prod,external,Team ML,"Used by fixedFlowEngine for embeddings"
+ElevenLabs TTS,Text‑to‑speech service,-,eleven_************,https://api.elevenlabs.io,prod,external,Team Voice,"Audio generation in useVoiceEngine"
+PostgreSQL,Primary DB (Prisma),5432,postgres_************,postgres://user:pwd@localhost:5432/livepos,dev,internal,DB Admin,"Prisma schema"
+Redis (optional),Cache / session store,6379,-,redis://localhost:6379,dev,internal,Team Ops,"Not currently used but handy"

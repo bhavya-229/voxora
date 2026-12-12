@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Local Widget Test</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 50px;
+      background-color: #f4f4f5;
+    }
+    .test-box {
+      max-width: 600px;
+      margin: 0 auto;
+      background: white;
+      padding: 30px;
+      border-radius: 10px;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="test-box">
+    <h1>Local Widget Test Page</h1>
+    <p>This page loads the widget from your <b>local backend server</b> (http://localhost:5000) instead of the production voxora.com server.</p>
+    <p>You can use this page to test the new Sarvam AI WebSocket voice engine we just built!</p>
+    <p>Make sure you have your backend running via <code>npm run dev</code> before clicking the voice button on the widget.</p>
+  </div>
+
+  <!-- Load the locally built widget from your backend running on port 3001 -->
+  <script src="http://localhost:3001/build.min.js" data-agent-id="7939ee9e-1f80-47bf-a02a-2bf498619f89" data-host-url="http://localhost:3001" data-primary-color="#3b82f6"></script>
+
+</body>
+</html>

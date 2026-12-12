@@ -1,0 +1,2784 @@
+import axios from 'axios';
+import {
+  Activity,
+  ChevronLeft,
+  Clock,
+  Globe,
+  MessageCircle,
+  RefreshCcw,
+  Send,
+  X,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  Star,
+  Check,
+  Mail
+} from 'lucide-react';
+import { useEffect, useRef, useState, useCallback } from 'react';
+import API from '../utils/apiClient';
+import { useVoiceEngine } from '../hooks/useVoiceEngine';
+import { io } from "socket.io-client";
+
+// import InlineFeedback from '../../LiveChat/src/components/InlineFeedback';
+
+const extractJSON = (str) => {
+  if (typeof str !== 'string') return null;
+  let cleanStr = str.trim();
+  if (cleanStr.startsWith('```')) {
+    cleanStr = cleanStr.replace(/^```(?:json)?\n?/i, '');
+    cleanStr = cleanStr.replace(/\n?```$/, '');
+    cleanStr = cleanStr.trim();
+  }
+  if (cleanStr.startsWith('{') && cleanStr.endsWith('}')) {
+    try {
+      return JSON.parse(cleanStr);
+    } catch (e) {
+      return null;
+    }
+  }
+  return null;
+};
+
+const MessageBubbleContent = ({ 
+  text, 
+  viewMode, 
+  waitingType, 
+  audio, 
+  pushMessage, 
+  userMsg, 
+  setInput, 
+  handleSend, 
+  formatTextWithMarkdown,
+  setLightboxImg
+}) => {
+  if (!text) return null;
+  const parsed = extractJSON(text);
+
+  if (parsed) {
+    if (parsed.type === 'text' || parsed.type === 'user_input' || parsed.type === 'quick_reply') {
+      const mainText = parsed.text || '';
+      const buttons = parsed.buttons || [];
+      const replies = parsed.replies || [];
+      return (
+        <div className="flex flex-col gap-2">
+          {formatTextWithMarkdown(mainText)}
+          {buttons.length > 0 && (
+            <div className="flex flex-col gap-1.5 mt-2">
+              {buttons.map((b, idx) => (
+                <button
+                  key={idx}
+                  disabled={viewMode === 'readonly' || waitingType === 'handoff_lock'}
+                  onClick={() => {
+                    audio.silence();
+                    pushMessage(userMsg(b.label));
+                    setTimeout(() => {
+                      setInput(b.label);
+                      handleSend();
+                    }, 50);
+                  }}
+                  className="w-full text-center px-4 py-2 bg-white border border-rose-200 text-[#714B67] disabled:opacity-50 text-xs font-bold rounded-xl shadow-sm cursor-pointer hover:bg-rose-50 transition-all"
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {replies.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              {replies.map((r, idx) => (
+                <button
+                  key={idx}
+                  disabled={viewMode === 'readonly' || waitingType === 'handoff_lock'}
+                  onClick={() => {
+                    audio.silence();
+                    pushMessage(userMsg(r.label));
+                    setTimeout(() => {
+                      setInput(r.label);
+                      handleSend();
+                    }, 50);
+                  }}
+                  className="px-3 py-1.5 bg-white border-2 border-[#714B67] text-[#714B67] text-[11px] font-bold rounded-full disabled:opacity-50 shadow-sm cursor-pointer hover:bg-rose-50 transition-all"
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    } else if (parsed.type === 'image') {
+      return <img src={parsed.url} className="w-48 rounded-xl shadow-sm border cursor-pointer hover:opacity-90 transition-opacity" onClick={() => setLightboxImg(parsed.url)} alt="Bot Output" />;
+    } else if (parsed.type === 'gallery') {
+      return (
+        <div className="flex gap-3 overflow-x-auto w-[300px] py-2 snap-x scrollbar-thin">
+          {parsed.cards && parsed.cards.map((card, idx) => (
+            <div key={idx} className="min-w-[200px] bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm shrink-0 snap-center flex flex-col justify-between">
+              <div>
+                {card.imageBase64 && <img src={card.imageBase64} onClick={() => setLightboxImg(card.imageBase64)} className="w-full h-28 object-cover cursor-pointer hover:opacity-90 transition-opacity border-b" alt="Gallery Card Media Asset"/>}
+                <div className="p-3">
+                  <h4 className="text-sm font-black text-slate-800 truncate">{card.heading}</h4>
+                  <p className="text-xs text-slate-500 mt-1 mb-3 line-clamp-2 leading-normal">{card.subtitle}</p>
+                </div>
+              </div>
+              {card.buttonLabel && (
+                <div className="p-3 pt-0">
+                  <button
+                    disabled={viewMode === 'readonly' || waitingType === 'handoff_lock'}
+                    onClick={() => {
+                      audio.silence();
+                      pushMessage(userMsg(card.buttonLabel));
+                      setTimeout(() => {
+                        setInput(card.buttonLabel);
+                        handleSend();
+                      }, 50);
+                    }}
+                    className="w-full text-center px-4 py-2 bg-white border border-rose-200 text-[#714B67] disabled:opacity-50 text-xs font-bold rounded-xl shadow-sm cursor-pointer hover:bg-rose-50 transition-all"
+                  >
+                    {card.buttonLabel}
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      );
+    }
+  }
+
+  return formatTextWithMarkdown(text);
+};
+
+const extractSpeakableText = (msg) => {
+  if (!msg) return '';
+  const rawContent = msg.content || msg.text || '';
+  if (typeof rawContent === 'object' && rawContent !== null) {
+    return rawContent.text || '';
+  }
+  const parsed = extractJSON(rawContent);
+  if (parsed) {
+    return parsed.text || '';
+  }
+  return rawContent;
+};
+
+const getMessageSignature = (msg) => {
+  if (!msg) return '';
+  const speakable = extractSpeakableText(msg);
+  if (speakable) return speakable;
+  const idVal = msg.id !== undefined && msg.id !== null ? String(msg.id) : '';
+  const contentVal = msg.content ? (typeof msg.content === 'object' ? JSON.stringify(msg.content) : String(msg.content)) : '';
+  return idVal || contentVal || '';
+};
+
+const AGENT_ID = 'default-local-agent-id';
+
+export default function SimulatorWidget({ agentId, groups, activeFlowId, customRegexList = [], promptsList = [] }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [isFabOpen, setIsFabOpen] = useState(false);
+  const [viewMode, setViewMode] = useState('chat'); // 'chat' | 'list' | 'readonly'
+  
+  const [messages, setMessages] = useState([]);
+  const spokenMessageIdsRef = useRef(new Set());
+  const [input, setInput] = useState('');
+  const [isTyping, setIsTyping] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [speakerOn, setSpeakerOn] = useState(false);
+  const speakerOnRef = useRef(false);
+  useEffect(() => {
+    speakerOnRef.current = speakerOn;
+  }, [speakerOn]);
+  const [isVoiceCall, setIsVoiceCall] = useState(false);
+
+  useEffect(() => {
+    const handleInterrupt = () => {
+      setMessages(prev => {
+        if (prev.length === 0) return prev;
+        return prev.map((m, idx) => {
+          if (idx === prev.length - 1 && m.role === 'bot') {
+            return {
+              ...m,
+              metadata: { ...m.metadata }
+            };
+          }
+          return m;
+        });
+      });
+    };
+    window.addEventListener('livepos-tts-interrupted', handleInterrupt);
+    return () => {
+      window.removeEventListener('livepos-tts-interrupted', handleInterrupt);
+    };
+  }, []);
+  const [sttChars, setSttChars] = useState(0);
+  const [ttsChars, setTtsChars] = useState(0);
+  
+  const [currentFlow, setCurrentFlow] = useState(null);
+  
+  const [sessionId, setSessionId] = useState(null);
+  const sessionIdRef = useRef(null);
+  
+  const [sessionList, setSessionList] = useState([]);
+  const [isLoadingList, setIsLoadingList] = useState(false);
+  
+  const [stepIndex, setStepIndex] = useState(0);
+  const [waitingType, setWaitingType] = useState(null);
+  const [handoffStartTime, setHandoffStartTime] = useState(null);
+  const [voicemailEmail, setVoicemailEmail] = useState('');
+  const voicemailEmailRef = useRef('');
+  useEffect(() => {
+    voicemailEmailRef.current = voicemailEmail;
+  }, [voicemailEmail]);
+  const [validationData, setValidationData] = useState(null);
+  
+  const [variables, setVariables] = useState({});
+  const varsRef = useRef({});
+  const [agentTimer, setAgentTimer] = useState(0);
+  const [lightboxImg, setLightboxImg] = useState(null);
+
+  const [isEnded, setIsEnded] = useState(false);
+  const [feedbackRating, setFeedbackRating] = useState(null);
+  const [hoverRating, setHoverRating] = useState(0);
+  const [hasSubmittedFeedback, setHasSubmittedFeedback] = useState(false);
+  const [extractionEmail, setExtractionEmail] = useState('');
+  const [extractionLoading, setExtractionLoading] = useState(false);
+  const [extractionDone, setExtractionDone] = useState(false);
+
+  const timerRef = useRef(null);
+  const stepTimeoutRef = useRef(null);
+  const chatEndRef = useRef(null);
+  const lastUserMessageRef = useRef('');
+  const socketRef = useRef(null);
+
+  // WebRTC Audio Call States & Refs
+  const [isP2PCallActive, setIsP2PCallActive] = useState(false);
+  const [p2pCallStatus, setP2PCallStatus] = useState('idle');
+  const peerConnectionRef = useRef(null);
+  const localStreamRef = useRef(null);
+  const remoteAudioRef = useRef(null);
+  const remoteCandidatesQueueRef = useRef([]);
+  const ringerRef = useRef(null);
+  const reconnectTimeoutRef = useRef(null);
+
+  const isP2PCallActiveRef = useRef(false);
+  useEffect(() => {
+    isP2PCallActiveRef.current = isP2PCallActive;
+  }, [isP2PCallActive]);
+
+  useEffect(() => {
+    if (!isP2PCallActive) return;
+    
+    const handleOffline = () => {
+      console.warn("🌐 Client browser went offline.");
+      setP2PCallStatus('reconnecting (your internet unstable)');
+      pushMessage({ from: 'system', text: 'WebRTC connection lost: reconnecting (your internet unstable)...' });
+      if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
+      reconnectTimeoutRef.current = setTimeout(() => {
+        console.error("❌ Offline timeout exceeded. Closing call.");
+        pushMessage({ from: 'system', text: 'Call was disconnected due to an error' });
+        stopP2PCall();
+        setIsEnded(true);
+        if (sessionIdRef.current) {
+          API.patch(`/chat/sessions/${sessionIdRef.current}`, { 
+            status: 'completed',
+            variables: {
+              sys_stt_chars: sttCharsRef.current,
+              sys_tts_chars: ttsCharsRef.current
+            }
+          }).catch(err => console.error('[SimulatorWidget] Failed to complete session on offline timeout:', err));
+        }
+      }, 10000);
+    };
+
+    const handleOnline = () => {
+      console.log("🌐 Client browser went online.");
+      if (peerConnectionRef.current && peerConnectionRef.current.iceConnectionState === 'connected') {
+        setP2PCallStatus('connected');
+        pushMessage({ from: 'system', text: 'WebRTC connection re-established.' });
+        if (reconnectTimeoutRef.current) {
+          clearTimeout(reconnectTimeoutRef.current);
+          reconnectTimeoutRef.current = null;
+        }
+      }
+    };
+
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [isP2PCallActive]);
+
+  const handleWebRTCSignal = async (signal) => {
+    try {
+      if (signal.offer) {
+        console.log("📞 Received WebRTC offer from agent on client side.");
+        setP2PCallStatus('connecting');
+        if (peerConnectionRef.current) {
+          peerConnectionRef.current.close();
+        }
+
+        const pc = new RTCPeerConnection({
+          iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+        });
+        peerConnectionRef.current = pc;
+
+        pc.onicecandidate = (event) => {
+          if (event.candidate && socketRef.current) {
+            socketRef.current.emit('webrtc_signal', {
+              sessionId: sessionIdRef.current,
+              signal: { candidate: event.candidate }
+            });
+          }
+        };
+
+        pc.oniceconnectionstatechange = () => {
+          console.log("📞 Client WebRTC Ice Connection State:", pc.iceConnectionState);
+          if (pc.iceConnectionState === 'connected') {
+            console.log("%c📞 [WebRTC P2P Call] Call established/reconnected!", "color: #10b981; font-weight: bold;");
+            setIsP2PCallActive(true);
+            setP2PCallStatus('connected');
+            pushMessage({ from: 'system', text: 'WebRTC connection re-established.' });
+            if (reconnectTimeoutRef.current) {
+              clearTimeout(reconnectTimeoutRef.current);
+              reconnectTimeoutRef.current = null;
+            }
+            // Silence local voice engines
+            audio.silence();
+            audio.stopListening();
+          } else if (pc.iceConnectionState === 'disconnected') {
+            const isLocalDisconnected = socketRef.current && !socketRef.current.connected;
+            const statusText = isLocalDisconnected ? 'reconnecting (your internet unstable)' : 'reconnecting (agent internet unstable)';
+            console.warn(`⚠️ WebRTC connection lost: ${statusText}. Attempting to reconnect...`);
+            setP2PCallStatus(statusText);
+            pushMessage({ from: 'system', text: `WebRTC connection lost: ${statusText}...` });
+            
+            if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
+            reconnectTimeoutRef.current = setTimeout(() => {
+              console.error("❌ WebRTC Reconnection timed out. Tearing down.");
+              pushMessage({ from: 'system', text: 'Call was disconnected due to an error' });
+              stopP2PCall();
+              setIsEnded(true);
+              if (sessionIdRef.current) {
+                API.patch(`/chat/sessions/${sessionIdRef.current}`, { 
+                  status: 'completed',
+                  variables: {
+                    sys_stt_chars: sttCharsRef.current,
+                    sys_tts_chars: ttsCharsRef.current
+                  }
+                }).catch(err => console.error('[SimulatorWidget] Failed to complete session on timeout:', err));
+              }
+            }, 10000);
+          } else if (['failed', 'closed'].includes(pc.iceConnectionState)) {
+            if (reconnectTimeoutRef.current) {
+              clearTimeout(reconnectTimeoutRef.current);
+              reconnectTimeoutRef.current = null;
+            }
+            pushMessage({ from: 'system', text: 'Call was disconnected due to an error' });
+            stopP2PCall();
+            setIsEnded(true);
+            if (sessionIdRef.current) {
+              API.patch(`/chat/sessions/${sessionIdRef.current}`, { 
+                status: 'completed',
+                variables: {
+                  sys_stt_chars: sttCharsRef.current,
+                  sys_tts_chars: ttsCharsRef.current
+                }
+              }).catch(err => console.error('[SimulatorWidget] Failed to complete session on close:', err));
+            }
+          }
+        };
+
+        pc.ontrack = (event) => {
+          console.log("🎵 Received remote audio track on Client side");
+          console.log("%c📞 [WebRTC P2P Call] Audio track received. Streaming agent voice directly.", "color: #3b82f6; font-weight: bold;");
+          setIsP2PCallActive(true);
+          setP2PCallStatus('connected');
+          
+          audio.silence();
+          audio.stopListening();
+
+          if (!remoteAudioRef.current) {
+            const audioEl = document.createElement('audio');
+            audioEl.autoplay = true;
+            remoteAudioRef.current = audioEl;
+          }
+          remoteAudioRef.current.srcObject = event.streams[0];
+          
+          if (event.streams && event.streams[0]) {
+            audio.mixRemoteAudioStream(event.streams[0]);
+          }
+        };
+
+        // Capture local microphone stream
+        const localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        localStreamRef.current = localStream;
+        localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+
+        await pc.setRemoteDescription(new RTCSessionDescription(signal.offer));
+        // Flush any queued candidates
+        while (remoteCandidatesQueueRef.current.length > 0) {
+          const candidate = remoteCandidatesQueueRef.current.shift();
+          await pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(e => {});
+        }
+        
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+
+        if (socketRef.current) {
+          socketRef.current.emit('webrtc_signal', {
+            sessionId: sessionIdRef.current,
+            signal: { answer }
+          });
+        }
+      } else if (signal.answer) {
+        const pc = peerConnectionRef.current;
+        if (pc) {
+          await pc.setRemoteDescription(new RTCSessionDescription(signal.answer));
+          // Flush any queued candidates
+          while (remoteCandidatesQueueRef.current.length > 0) {
+            const candidate = remoteCandidatesQueueRef.current.shift();
+            await pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(e => {});
+          }
+        }
+      } else if (signal.candidate) {
+        const pc = peerConnectionRef.current;
+        if (pc && pc.remoteDescription) {
+          await pc.addIceCandidate(new RTCIceCandidate(signal.candidate)).catch(e => {});
+        } else {
+          remoteCandidatesQueueRef.current.push(signal.candidate);
+        }
+      }
+    } catch (err) {
+      console.error("❌ Client WebRTC processing error:", err);
+    }
+  };
+
+  const startClientRinger = () => {
+    if (ringerRef.current) return;
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      const ctx = new AudioContextClass();
+      const activeOscillators = [];
+      
+      const playChime = () => {
+        if (ctx.state === 'closed') return;
+        const now = ctx.currentTime;
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6 (pleasant arpeggio)
+        notes.forEach((freq, index) => {
+          const osc = ctx.createOscillator();
+          const gainNode = ctx.createGain();
+          
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now + index * 0.15);
+          
+          gainNode.gain.setValueAtTime(0, now + index * 0.15);
+          gainNode.gain.linearRampToValueAtTime(0.04, now + index * 0.15 + 0.05);
+          gainNode.gain.exponentialRampToValueAtTime(0.001, now + index * 0.15 + 0.6);
+          
+          osc.connect(gainNode);
+          gainNode.connect(ctx.destination);
+          
+          osc.start(now + index * 0.15);
+          osc.stop(now + index * 0.15 + 0.65);
+          activeOscillators.push(osc);
+        });
+      };
+
+      playChime();
+      const intervalId = setInterval(playChime, 3000);
+
+      ringerRef.current = {
+        stop: () => {
+          clearInterval(intervalId);
+          activeOscillators.forEach(osc => {
+            try { osc.stop(); } catch(e){}
+          });
+          try { ctx.close(); } catch(e){}
+        }
+      };
+      console.log("🎵 Client waiting/ringback tone started.");
+    } catch (e) {
+      console.warn("Client Audio Context block:", e);
+    }
+  };
+
+  const stopClientRinger = () => {
+    if (ringerRef.current) {
+      ringerRef.current.stop();
+      ringerRef.current = null;
+      console.log("🎵 Client waiting/ringback tone stopped.");
+    }
+  };
+
+  const stopP2PCall = () => {
+    console.log("📞 Stopping client-side WebRTC call.");
+    setIsP2PCallActive(false);
+    setP2PCallStatus('idle');
+    stopClientRinger();
+    if (reconnectTimeoutRef.current) {
+      clearTimeout(reconnectTimeoutRef.current);
+      reconnectTimeoutRef.current = null;
+    }
+    remoteCandidatesQueueRef.current = [];
+    if (peerConnectionRef.current) {
+      peerConnectionRef.current.close();
+      peerConnectionRef.current = null;
+    }
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach(track => track.stop());
+      localStreamRef.current = null;
+    }
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.srcObject = null;
+    }
+  };
+
+  const handleSilenceCutCall = useCallback(async () => {
+    console.log("🤫 Disconnecting call in SimulatorWidget due to silence timeout.");
+    setIsEnded(true);
+    if (sessionIdRef.current) {
+      try {
+        await API.patch(`/chat/sessions/${sessionIdRef.current}`, { 
+          status: 'completed',
+          variables: {
+            sys_stt_chars: sttCharsRef.current,
+            sys_tts_chars: ttsCharsRef.current
+          }
+        });
+      } catch (err) {
+        console.error('Failed to complete session on silence timeout:', err);
+      }
+    }
+  }, []);
+
+  const handleExtractionSubmit = async (e) => {
+    if (e) e.preventDefault();
+    if (!extractionEmail.trim() || !sessionId) return;
+    
+    setExtractionLoading(true);
+    try {
+      await API.post(`/chat/sessions/${sessionId}/extract`, {
+        email: extractionEmail.trim()
+      });
+      setExtractionDone(true);
+    } catch (err) {
+      console.error('Failed to extract conversation:', err);
+    } finally {
+      setExtractionLoading(false);
+    }
+  };
+
+  // Feedback submit handler
+  const handleFeedbackSubmit = async (rating) => {
+    try {
+      if (sessionId) {
+        await API.patch(`/chat/sessions/${sessionId}`, { feedbackScore: rating });
+      }
+      setFeedbackRating(rating);
+      setHasSubmittedFeedback(true);
+    } catch (err) {
+      console.error('Failed to submit feedback:', err);
+      setHasSubmittedFeedback(true);
+    }
+  };
+
+  const onTtsTimeoutRef = useRef(null);
+
+  const audio = useVoiceEngine({ 
+    lang: 'en-US', 
+    rate: 1.0, 
+    pitch: 1.0, 
+    onSilenceCutCall: handleSilenceCutCall, 
+    agentId: agentId, 
+    speakerOn: speakerOn,
+    disableSilenceTimeout: isTyping || waitingType === 'handoff_lock' || waitingType === 'voicemail_decision' || waitingType === 'voicemail_email_input' || waitingType === 'voicemail_recording',
+    onTranscriptReceived: (transcript) => {
+      handleDirectVoiceSend(transcript);
+    },
+    onTtsTimeout: () => {
+      if (onTtsTimeoutRef.current) onTtsTimeoutRef.current();
+    }
+  });
+
+  useEffect(() => {
+    onTtsTimeoutRef.current = async () => {
+      console.log("[SimulatorWidget] TTS timeout occurred. Speaking apology and handoff...");
+      audio.speak("I'm sorry, I am having trouble connecting to my voice service right now. Let me connect you directly to a human representative.", { force: true, forceBrowserSpeech: true });
+      if (sessionIdRef.current) {
+        try {
+          await API.patch(`/chat/sessions/${sessionIdRef.current}/transfer`, {
+            status: 'awaiting_agent'
+          });
+          
+          setMessages(prev => [...prev, {
+            id: Date.now(),
+            role: 'system',
+            content: "🔀 Connecting you to a live support representative due to service disruption..."
+          }]);
+          setWaitingType('handoff_lock');
+          setIsTyping(true);
+        } catch (err) {
+          console.error("Failed to transition session to agent transfer node on TTS timeout:", err);
+        }
+      }
+    };
+  }, [audio]);
+  const voiceModeActiveRef = useRef(false);
+
+  const isTypingRef = useRef(isTyping);
+  useEffect(() => {
+    isTypingRef.current = isTyping;
+  }, [isTyping]);
+
+  const speechQueueRef = useRef([]);
+  const isSpeakingQueueRef = useRef(false);
+  const [isSpeakingSpeechQueue, setIsSpeakingSpeechQueue] = useState(false);
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      speechQueueRef.current = [];
+    };
+  }, []);
+
+  const processSpeechQueue = useCallback(async () => {
+    if (isSpeakingQueueRef.current || speechQueueRef.current.length === 0) return;
+    
+    isSpeakingQueueRef.current = true;
+    setIsSpeakingSpeechQueue(true);
+    
+    while (speechQueueRef.current.length > 0) {
+      if (!mountedRef.current) break;
+      const nextItem = speechQueueRef.current[0];
+
+      if (!nextItem.text || nextItem.text.trim() === '') {
+        speechQueueRef.current.shift();
+        continue;
+      }
+
+      try {
+        await audio.speak(nextItem.text, { force: true });
+        speechQueueRef.current.shift();
+      } catch (err) {
+        console.error("Speech queue playback error:", err);
+        speechQueueRef.current.shift();
+      }
+    }
+    
+    isSpeakingQueueRef.current = false;
+    setIsSpeakingSpeechQueue(false);
+  }, [audio]);
+
+  const queueSpeech = useCallback(async (text) => {
+    if (!speakerOnRef.current || !voiceModeActiveRef.current || isMutedRef.current || isP2PCallActiveRef.current) {
+      return;
+    }
+    if (!text || text.trim() === '') {
+      return;
+    }
+    
+    speechQueueRef.current.push({ text });
+    if (!isSpeakingRef.current && speechQueueRef.current.length === 1) {
+      processSpeechQueue();
+    }
+  }, [processSpeechQueue]);
+
+  const isSpeakingRef = useRef(audio.isSpeaking || isSpeakingSpeechQueue);
+  useEffect(() => {
+    isSpeakingRef.current = audio.isSpeaking || isSpeakingSpeechQueue;
+  }, [audio.isSpeaking, isSpeakingSpeechQueue]);
+
+  const waitingTypeRef = useRef(waitingType);
+  useEffect(() => {
+    waitingTypeRef.current = waitingType;
+  }, [waitingType]);
+
+  const isMutedRef = useRef(isMuted);
+  useEffect(() => {
+    isMutedRef.current = isMuted;
+  }, [isMuted]);
+
+  const isOpenRef = useRef(isOpen);
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  useEffect(() => { chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, isTyping, isOpen]);
+  useEffect(() => { sessionIdRef.current = sessionId; }, [sessionId]);
+
+  const sttCharsRef = useRef(0);
+  const ttsCharsRef = useRef(0);
+  useEffect(() => {
+    sttCharsRef.current = sttChars;
+    varsRef.current.sys_stt_chars = sttChars;
+    setVariables(v => ({ ...v, sys_stt_chars: sttChars }));
+  }, [sttChars]);
+  useEffect(() => {
+    ttsCharsRef.current = ttsChars;
+    varsRef.current.sys_tts_chars = ttsChars;
+    setVariables(v => ({ ...v, sys_tts_chars: ttsChars }));
+  }, [ttsChars]);
+
+  useEffect(() => {
+    if (isEnded) {
+      audio.stopListening();
+      audio.stopRecording(sessionIdRef.current);
+      audio.setVoiceModeActive(false);
+      voiceModeActiveRef.current = false;
+      setIsVoiceCall(false);
+      setIsMuted(false);
+    }
+  }, [isEnded]);
+
+  // Keep mutable voice tracking ref aligned with your audio hook toggles
+  useEffect(() => {
+    voiceModeActiveRef.current = audio.voiceModeActive;
+  }, [audio.voiceModeActive]);
+
+  useEffect(() => {
+    const handleSttChars = (e) => {
+      if (e.detail?.characters) {
+        setSttChars(prev => prev + e.detail.characters);
+      }
+    };
+    const handleTtsChars = (e) => {
+      if (e.detail?.characters) {
+        setTtsChars(prev => prev + e.detail.characters);
+      }
+    };
+
+    window.addEventListener('livepos-stt-characters', handleSttChars);
+    window.addEventListener('livepos-tts-characters', handleTtsChars);
+
+    return () => {
+      window.removeEventListener('livepos-stt-characters', handleSttChars);
+      window.removeEventListener('livepos-tts-characters', handleTtsChars);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (sessionIdRef.current) {
+        audio.stopRecording(sessionIdRef.current);
+        API.patch(`/chat/sessions/${sessionIdRef.current}`, { 
+          status: 'completed',
+          variables: {
+            sys_stt_chars: sttCharsRef.current,
+            sys_tts_chars: ttsCharsRef.current
+          }
+        }).catch(err => {
+          console.error('[SimulatorWidget] Failed to mark session completed on unmount:', err);
+        });
+      }
+    };
+  }, []);
+
+  // ── 🟢 WEBSOCKET REAL-TIME LIFECYCLE ──
+  // ── Client-side sound and title notification updates ──
+  const playBeep = () => {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(600, ctx.currentTime);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.25);
+    } catch (e) {
+      console.warn("Audio Context blocked by autoplay policy:", e);
+    }
+  };
+
+  const notifyIncomingMessage = () => {
+    playBeep();
+    if (!document.hasFocus()) {
+      if (!document.title.startsWith('🟡')) {
+        document.title = '🟡 ' + document.title;
+      }
+    }
+  };
+
+  useEffect(() => {
+    const clearNotification = () => {
+      document.title = document.title.replace(/^🟡\s*/, '');
+    };
+    window.addEventListener('focus', clearNotification);
+    window.addEventListener('click', clearNotification);
+    return () => {
+      window.removeEventListener('focus', clearNotification);
+      window.removeEventListener('click', clearNotification);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen || !sessionId) return;
+
+    const currentProtocol = window.location.protocol.startsWith('https') ? 'https' : 'http';
+    const apiBase = import.meta.env.VITE_API_BASE_URL || 'localhost:3001';
+    const isProdDomain = apiBase.includes('bot.voxora.com') || apiBase.includes('voxora.com');
+    const wsTargetServer = isProdDomain 
+      ? `${currentProtocol}://${apiBase}` 
+      : `${currentProtocol}://${apiBase.replace(':3001', ':3002')}`;
+
+    console.log(`📡 Simulator Widget binding real-time channel down to: ${wsTargetServer}`);
+    
+    socketRef.current = io(wsTargetServer, {
+      withCredentials: true,
+      transports: ['websocket', 'polling']
+    });
+
+    socketRef.current.on("connect", () => {
+      socketRef.current.emit("join_session", { sessionId });
+      console.log(`📡 Simulator Widget socket connected. Joined room: ${sessionId}`);
+    });
+
+    // ── 🎯 EVENT HOOK A: SUPERVISOR TAKEOVER INTERCEPT ──
+    // ── 🎯 EVENT HOOK A: SUPERVISOR TAKEOVER INTERCEPT ──
+    socketRef.current.off("handoff_unlocked");
+    socketRef.current.on("handoff_unlocked", () => {
+      setIsTyping(false);
+      audio.silence();
+      audio.stopListening();
+      
+      let wasAlreadyUnlocked = false;
+      setWaitingType(prev => {
+        if (prev === "live_chat_passthrough") {
+          wasAlreadyUnlocked = true;
+        }
+        return "live_chat_passthrough";
+      });
+      
+      let wasAdded = false;
+      setMessages(prev => {
+        // 💡 UNIQUE TRANSACTION GUARD: Check if this distinct takeover instance id has already been committed
+        if (prev.some(msg => msg.id === "system-takeover-alert")) {
+          return prev; // Reject duplication flat-out
+        }
+        wasAdded = true;
+        return [
+          ...prev, 
+          { 
+            id: "system-takeover-alert", // Hardcoded unique signature ID
+            from: 'system', 
+            text: "👨‍💼 A live support agent has joined the chat. You can now message them directly.", 
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
+          },
+          {
+            id: "system-takeover-welcome", // Hardcoded unique signature ID
+            from: 'bot', 
+            text: "Hello! This is the Support Team. How can we help you today? Please feel free to type your query below.",
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          }
+        ];
+      });
+
+      notifyIncomingMessage();
+
+      if (!wasAlreadyUnlocked && wasAdded && speakerOnRef.current && voiceModeActiveRef.current) {
+        audio.speak("A support team representative has successfully connected to your chat session.", { force: true });
+      }
+    });
+
+    // ── 🎯 EVENT HOOK B: REAL-TIME INCOMING LIVE CHAT STRINGS ──
+    socketRef.current.off("incoming_chat_message");
+    socketRef.current.on("incoming_chat_message", (msg) => {
+      setIsTyping(false);
+
+      // Channel closure intercept handler flag checks
+      if (msg.role === 'system' && msg.content.includes("session ended")) {
+        let wasAlreadyEnded = false;
+        setWaitingType(prev => {
+          if (prev === null) {
+            wasAlreadyEnded = true;
+          }
+          return null;
+        });
+
+        let wasAdded = false;
+        setMessages(prev => {
+          if (prev.some(m => m.id === "system-termination-alert")) {
+            return prev;
+          }
+          wasAdded = true;
+          return [
+            ...prev, 
+            { 
+              id: "system-termination-alert", // Hardcoded unique signature ID
+              from: 'system', 
+              text: "🛑 This support session has been ended by the representative. Returning to bot automation.", 
+              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
+            }
+          ];
+        });
+        
+        notifyIncomingMessage();
+
+        setIsEnded(true);
+        
+        if (!wasAlreadyEnded && wasAdded && speakerOnRef.current && voiceModeActiveRef.current) {
+          audio.speak("Your support session has been closed by the agent.", { force: true });
+        }
+        return;
+      }
+
+      const isProgressive = false;
+
+      setMessages(prev => {
+        const msgSignatureId = getMessageSignature(msg);
+        
+        if (prev.some(m => m.id === msgSignatureId)) {
+          return prev; // Wipes out network duplicate updates completely
+        }
+
+        return [
+          ...prev, 
+          {
+            id: msgSignatureId,
+            from: msg.role === 'user' ? 'user' : 'bot',
+            text: msg.content,
+            metadata: isProgressive ? { isProgressive: true } : null,
+            time: new Date(msg.sent_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          }
+        ];
+      });
+
+      notifyIncomingMessage();
+
+      if (msg.role !== 'user' && speakerOnRef.current && voiceModeActiveRef.current && !isP2PCallActiveRef.current) {
+        const msgSignatureId = getMessageSignature(msg);
+        if (!spokenMessageIdsRef.current.has(msgSignatureId)) {
+          spokenMessageIdsRef.current.add(msgSignatureId);
+          setIsTyping(true);
+          queueSpeech(extractSpeakableText(msg), (duration) => {
+            setIsTyping(false);
+            setMessages(prev =>
+              prev.map(m => m.id === msgSignatureId ? {
+                ...m,
+                metadata: { ...m.metadata, audioDuration: duration }
+              } : m)
+            );
+          });
+        }
+      }
+    });
+
+    socketRef.current.on("webrtc_signal", ({ signal }) => {
+      handleWebRTCSignal(signal);
+    });
+
+    socketRef.current.off("session_missed");
+    socketRef.current.on("session_missed", () => {
+      setIsTyping(false);
+      audio.silence();
+      audio.stopListening();
+      
+      setWaitingType(null);
+      setIsEnded(true);
+      
+      setMessages(prev => {
+        if (prev.some(m => m.id === "system-missed-alert")) {
+          return prev;
+        }
+        return [
+          ...prev,
+          {
+            id: "system-missed-alert",
+            from: 'system',
+            text: "⚠️ Sorry, we're busy right now. Can you try again after some time?",
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          }
+        ];
+      });
+
+      notifyIncomingMessage();
+      stopP2PCall();
+
+      if (speakerOnRef.current && voiceModeActiveRef.current) {
+        audio.speak("Sorry, we are busy right now. Can you try again after some time?", { force: true });
+      }
+      audio.setVoiceModeActive(false);
+      voiceModeActiveRef.current = false;
+    });
+
+    // ── 🧼 COMPLETE MEMORY TEARDOWN CLEANUP LAYER ──
+    return () => {
+      if (socketRef.current) {
+        console.log("🔌 WebSocket connection closed.");
+        socketRef.current.off("handoff_unlocked");
+        socketRef.current.off("incoming_chat_message");
+        socketRef.current.off("webrtc_signal");
+        socketRef.current.disconnect();
+        socketRef.current = null;
+      }
+      stopP2PCall();
+    };
+  }, [isOpen, sessionId]);
+
+  useEffect(() => {
+    if (waitingType === 'handoff_lock' && !isP2PCallActive) {
+      startClientRinger();
+    } else {
+      stopClientRinger();
+    }
+
+    return () => {
+      stopClientRinger();
+    };
+  }, [waitingType, isP2PCallActive]);
+
+  useEffect(() => {
+    if (waitingType === 'handoff_lock') {
+      if (!handoffStartTime) {
+        setHandoffStartTime(Date.now());
+      }
+    } else {
+      setHandoffStartTime(null);
+    }
+  }, [waitingType]);
+
+  useEffect(() => {
+    if (waitingType !== 'handoff_lock' || !handoffStartTime) return;
+
+    const interval = setInterval(async () => {
+      const voicemailTimeoutMin = audio.voiceSettings?.voicemailTimeout ?? 15;
+      const voicemailTimeoutMs = voicemailTimeoutMin * 60 * 1000;
+      const elapsed = Date.now() - handoffStartTime;
+
+      if (elapsed >= voicemailTimeoutMs) {
+        clearInterval(interval);
+        console.log(`⏱️ Wait time (${Math.round(elapsed/1000)}s) exceeded voicemail timeout (${voicemailTimeoutMin}m). Triggering voicemail flow...`);
+
+        // Stop the ringer
+        stopClientRinger();
+
+        // Speak the option
+        const promptMsg = "Our agents seem busy right now. If you want, you can leave a voicemail with your email address and we'll reach out as soon as possible.";
+        
+        // Present buttons
+        await pushMessage({
+          id: `voicemail-decision-${Date.now()}`,
+          from: 'bot',
+          text: JSON.stringify({
+            type: 'text',
+            text: promptMsg,
+            buttons: [
+              { label: 'Leave Voicemail', value: 'Leave Voicemail' },
+              { label: 'Continue waiting', value: 'Continue waiting' }
+            ]
+          }),
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+
+        // Transition waitingType to voicemail_decision so inputs/buttons are enabled
+        setWaitingType('voicemail_decision');
+
+        if (speakerOnRef.current && voiceModeActiveRef.current) {
+          audio.stopListening();
+          setIsTyping(true);
+          audio.speak(promptMsg, { force: true }).then(() => {
+            setIsTyping(false);
+          });
+        } else {
+          setIsTyping(false);
+        }
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [waitingType, handoffStartTime, audio.voiceSettings, speakerOn]);
+
+  const matchAndTriggerButtonOrReply = (value) => {
+    if (!value || !currentFlow || !currentFlow.steps) return false;
+    const step = currentFlow.steps[stepIndex];
+    if (!step) return false;
+    const d = step.data || {};
+
+    const normalize = (str) => {
+      return (str || '')
+        .toLowerCase()
+        .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    };
+
+    const valClean = normalize(value);
+    if (!valClean) return false;
+
+    // 1. Text buttons
+    if (step.type === 'text' && d.buttons && d.buttons.length > 0) {
+      const matchedBtn = d.buttons.find(b => {
+        const label = normalize(b.label);
+        return label && (valClean === label || valClean.includes(label) || label.includes(valClean));
+      });
+      if (matchedBtn) {
+        handleButtonAction(matchedBtn);
+        return true;
+      }
+    }
+
+    // 2. Quick replies
+    if (step.type === 'quick_reply' && d.replies && d.replies.length > 0) {
+      const matchedReply = d.replies.find(r => {
+        const label = normalize(r.label);
+        return label && (valClean === label || valClean.includes(label) || label.includes(valClean));
+      });
+      if (matchedReply) {
+        setMessages(prev => prev.filter(msg => msg.metadata?.from !== 'quickreply'));
+        audio.silence();
+        pushMessage(userMsg(matchedReply.label || 'Option'));
+        if (d.saveToVariable) saveVar(d.saveToVariable, matchedReply.label);
+        setWaitingType(null);
+        if (matchedReply.target) {
+          const tFlow = groups.flatMap(g => g.flows).find(f => f.name.toLowerCase() === matchedReply.target.toLowerCase());
+          if (tFlow) {
+            setCurrentFlow(tFlow);
+            setTimeout(() => executeStep(tFlow, 0), 500);
+          } else {
+            setTimeout(() => executeStep(currentFlow, stepIndex + 1), 500);
+          }
+        } else {
+          setTimeout(() => executeStep(currentFlow, stepIndex + 1), 500);
+        }
+        return true;
+      }
+    }
+
+    // 3. Gallery buttons
+    if (step.type === 'gallery' && d.cards && d.cards.length > 0) {
+      for (const card of d.cards) {
+        const label = normalize(card.buttonLabel);
+        if (label && (valClean === label || valClean.includes(label) || label.includes(valClean))) {
+          handleButtonAction(card);
+          return true;
+        }
+      }
+    }
+
+    return false;
+  };
+
+  const handleVoicemailStateIntercept = async (val) => {
+    if (waitingType === 'voicemail_decision') {
+      const cleanVal = val.toLowerCase();
+      if (cleanVal.includes('leave') || cleanVal.includes('voicemail')) {
+        setWaitingType('voicemail_email_input');
+        const promptMsg = "Please enter your email address to begin recording.";
+        await pushMessage(botMsg(JSON.stringify({ type: 'text', text: promptMsg }), 'bot'));
+        if (speakerOnRef.current && voiceModeActiveRef.current) {
+          audio.stopListening();
+          setIsTyping(true);
+          audio.speak(promptMsg, { force: true }).then(() => {
+            setIsTyping(false);
+          });
+        }
+      } else {
+        setWaitingType('handoff_lock');
+        setHandoffStartTime(Date.now()); // Reset wait time
+        const continueMsg = "Continuing to wait for a live representative...";
+        await pushMessage(botMsg(JSON.stringify({ type: 'text', text: continueMsg }), 'bot'));
+        if (speakerOnRef.current && voiceModeActiveRef.current) {
+          audio.stopListening();
+          audio.speak(continueMsg, { force: true });
+        }
+      }
+      return true;
+    }
+
+    if (waitingType === 'voicemail_email_input') {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(val)) {
+        const errorMsg = "That email address doesn't seem valid. Please enter a valid email address.";
+        await pushMessage(botMsg(JSON.stringify({ type: 'text', text: errorMsg }), 'bot'));
+        if (speakerOnRef.current && voiceModeActiveRef.current) {
+          audio.stopListening();
+          setIsTyping(true);
+          audio.speak(errorMsg, { force: true }).then(() => {
+            setIsTyping(false);
+          });
+        }
+        return true;
+      }
+      
+      setVoicemailEmail(val);
+      setWaitingType('voicemail_recording');
+      const startRecordMsg = "Thank you. Please start recording your request after the tone. Press Stop to complete.";
+      await pushMessage(botMsg(JSON.stringify({ type: 'text', text: startRecordMsg }), 'bot'));
+      if (speakerOnRef.current && voiceModeActiveRef.current) {
+        audio.stopListening();
+        setIsTyping(true);
+        audio.speak(startRecordMsg, { force: true }).then(() => {
+          setIsTyping(false);
+          audio.setVoiceModeActive(false);
+          audio.startListening();
+        });
+      } else {
+        audio.stopListening();
+        audio.setVoiceModeActive(false);
+        audio.startListening();
+      }
+      return true;
+    }
+
+    return false;
+  };
+
+  const handleStopVoicemail = async () => {
+    try {
+      await audio.stopRecording(sessionIdRef.current);
+    } catch (recErr) {
+      console.error("Error stopping recording:", recErr);
+    }
+
+    try {
+      await API.patch(`/chat/sessions/${sessionIdRef.current}`, {
+        status: 'voicemail',
+        extractedEmail: voicemailEmailRef.current || voicemailEmail
+      });
+    } catch (err) {
+      console.error("Failed to patch session status to voicemail:", err);
+    }
+
+    const goodbyeMsg = "Thank you. Your voicemail has been successfully recorded. Goodbye.";
+    await pushMessage(botMsg(JSON.stringify({ type: 'text', text: goodbyeMsg }), 'bot'));
+    if (speakerOnRef.current) {
+      audio.speak(goodbyeMsg, { force: true });
+    }
+
+    setIsEnded(true);
+    setWaitingType(null);
+    stopClientRinger();
+    stopP2PCall();
+  };
+
+  const handleDirectVoiceSend = useCallback(async (spokenValue) => {
+    if (waitingType === 'voicemail_recording') return;
+    if (!waitingType || viewMode === 'readonly' || waitingType === 'handoff_lock') return;
+    
+    if (await handleVoicemailStateIntercept(spokenValue)) {
+      return;
+    }
+
+    if (matchAndTriggerButtonOrReply(spokenValue)) {
+      return;
+    }
+
+    lastUserMessageRef.current = spokenValue;
+    pushMessage(userMsg(spokenValue));
+
+    if (waitingType === 'live_chat_passthrough') {
+      socketRef.current.emit("send_chat_message", {
+        sessionId: sessionIdRef.current,
+        role: 'user',
+        content: spokenValue
+      });
+      return;
+    }
+
+    if (waitingType === 'user_input' && validationData) {
+      let finalVal = spokenValue;
+      if (validationData.type === 'date' || validationData.type === 'datetime') {
+        finalVal = normalizeDateTimeString(spokenValue);
+      }
+      if (!validateInput(validationData.type, finalVal)) { 
+        setTimeout(() => pushMessage(botMsg(validationData.error || 'Validation failed.')), 400); 
+        return; 
+      }
+      if (validationData.saveTo) saveVar(validationData.saveTo, finalVal);
+    }
+    
+    setWaitingType(null); 
+    if (waitingType === 'agent_chat') {
+       setTimeout(() => executeStep(currentFlow, stepIndex), 500);
+    } else {
+       setTimeout(() => executeStep(currentFlow, stepIndex + 1), 500);
+    }
+  }, [waitingType, viewMode, validationData, currentFlow, stepIndex, groups, handleButtonAction, saveVar, pushMessage, userMsg, setMessages, audio, setWaitingType, executeStep, setCurrentFlow, voicemailEmail, voicemailEmailRef]);
+
+  // Automated continuous listener trigger for full Hands-Free Voice Mode
+  useEffect(() => {
+    const activeWaitingTypes = ['user_input', 'agent_chat', 'button', 'quick_reply', 'gallery_button', 'voicemail_decision', 'voicemail_email_input'];
+    if (audio.voiceModeActive && !isMuted && isOpen && !isEnded && activeWaitingTypes.includes(waitingType) && viewMode === 'chat' && !audio.isSpeaking && !isP2PCallActive) {
+      if (audio.isListening) return; 
+
+      const timer = setTimeout(() => {
+        // Double-check safety locks before activating Speech Recognition
+        if (voiceModeActiveRef.current && !isMutedRef.current && isOpenRef.current && !isEnded && 
+            activeWaitingTypes.includes(waitingTypeRef.current) && 
+            !isSpeakingRef.current && !isTypingRef.current) {
+          audio.startListening();
+        }
+      }, 400);
+
+      return () => {
+        clearTimeout(timer);
+        audio.stopListening();
+      };
+    }
+  }, [waitingType, audio.voiceModeActive, isMuted, isOpen, isEnded, viewMode, handleDirectVoiceSend, audio.isListening, audio.isSpeaking, isP2PCallActive]);
+
+  // Make sure microphone stops immediately if user starts typing/submitting
+  useEffect(() => {
+    if (isTyping) {
+      audio.stopListening();
+    }
+  }, [isTyping]);
+
+  function botMsg(text, type = 'bot', metadata = null, nodeId = null) {
+    const rawMsg = { role: type === 'user' ? 'user' : type === 'system' ? 'system' : 'bot', content: text, id: nodeId };
+    const msgSig = getMessageSignature(rawMsg);
+    return { id: msgSig, from: type, text, metadata, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), nodeId };
+  }
+  
+  function userMsg(text) {
+    const rawMsg = { role: 'user', content: text };
+    const msgSig = getMessageSignature(rawMsg);
+    return { id: msgSig, from: 'user', text, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
+  }
+
+  // Synchronized message push pipeline layout
+  async function pushMessage(msgObj) {
+    if (msgObj.id && msgObj.from !== 'user' && msgObj.from !== 'system') {
+      spokenMessageIdsRef.current.add(msgObj.id);
+    }
+    setMessages(prev => [...prev, msgObj]);
+
+    if (sessionIdRef.current && viewMode !== 'readonly') {
+      try {
+        const payloadText = msgObj.text || (msgObj.metadata?.image ? '[Image Media]' : msgObj.metadata?.gallery ? '[Gallery Cards]' : '[Media/Interactive Content]');
+        await API.post(`/chat/sessions/${sessionIdRef.current}/messages`, {
+          role: msgObj.from === 'user' ? 'user' : msgObj.from === 'system' ? 'system' : 'bot',
+          content: payloadText,
+          sent_at: new Date().toISOString(),
+          node_id: msgObj.nodeId || null,
+          isSimulator: true
+        });
+      } catch (err) {
+        console.error("Failed to post message history to database:", err);
+      }
+    }
+  }
+
+  async function saveVar(rawKey, val) {
+    if (!rawKey) return;
+    const cleanKey = rawKey.replace(/[{}]/g, ''); 
+    varsRef.current[cleanKey] = val;              
+    setVariables({...varsRef.current});            
+
+    if (
+      !cleanKey.startsWith('sys_') && 
+      !cleanKey.startsWith('_') && 
+      /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(cleanKey)
+    ) {
+      try {
+        let type = 'string';
+        if (typeof val === 'number') type = 'number';
+        else if (typeof val === 'boolean') type = 'boolean';
+        else if (typeof val === 'object' && val !== null) type = 'json';
+
+        await API.post(`/agents/${agentId || AGENT_ID}/variables`, {
+          name: cleanKey,
+          type,
+          value: ''
+        });
+      } catch (err) {
+        // Ignore conflicts or validation errors in background
+      }
+    }
+  }
+
+  function parseText(text) {
+    if (!text) return '';
+    return text.replace(/\{\{([^}]+)\}\}/g, (match, path) => {
+      const trimmedPath = path.trim();
+      const parts = trimmedPath.split('.');
+      let current = varsRef.current;
+      for (const part of parts) {
+        if (current === null || current === undefined) return '';
+        if (typeof current === 'string') {
+          try { current = JSON.parse(current); } catch(e) { return ''; }
+        }
+        current = current[part];
+      }
+      if (current === null || current === undefined) return '';
+      if (typeof current === 'object') return JSON.stringify(current);
+      return String(current);
+    });
+  }
+
+  function normalizeDateTimeString(val) {
+    if (!val) return '';
+    let clean = val.trim().toLowerCase();
+    
+    // Remove "of" (e.g. "21st of June" -> "21st June")
+    clean = clean.replace(/\bof\b/g, ' ');
+
+    // Remove "at" (e.g. "21st June at 12:00" -> "21st June 12:00")
+    clean = clean.replace(/\bat\b/g, ' ');
+    
+    // Replace English word ordinals with digit suffix equivalents
+    const ordinalsMap = {
+      'twenty-first': '21st',
+      'twenty first': '21st',
+      'twenty-second': '22nd',
+      'twenty second': '22nd',
+      'twenty-third': '23rd',
+      'twenty third': '23rd',
+      'twenty-fourth': '24th',
+      'twenty fourth': '24th',
+      'twenty-fifth': '25th',
+      'twenty fifth': '25th',
+      'twenty-sixth': '26th',
+      'twenty sixth': '26th',
+      'twenty-seventh': '27th',
+      'twenty seventh': '27th',
+      'twenty-eighth': '28th',
+      'twenty eighth': '28th',
+      'twenty-ninth': '29th',
+      'twenty ninth': '29th',
+      'thirty-first': '31st',
+      'thirty first': '31st',
+      'thirty-second': '32nd',
+      'thirty second': '32nd',
+      'thirtieth': '30th',
+      'twentieth': '20th',
+      'nineteenth': '19th',
+      'eighteenth': '18th',
+      'seventeenth': '17th',
+      'sixteenth': '16th',
+      'fifteenth': '15th',
+      'fourteenth': '14th',
+      'thirteenth': '13th',
+      'twelfth': '12th',
+      'eleventh': '11th',
+      'tenth': '10th',
+      'ninth': '9th',
+      'eighth': '8th',
+      'seventh': '7th',
+      'sixth': '6th',
+      'fifth': '5th',
+      'fourth': '4th',
+      'third': '3rd',
+      'second': '2nd',
+      'first': '1st'
+    };
+
+    for (const word of Object.keys(ordinalsMap)) {
+      const regex = new RegExp(`\\b${word}\\b`, 'g');
+      clean = clean.replace(regex, ordinalsMap[word]);
+    }
+
+    // Convert "o'clock" or "o clock" to ":00" (e.g. "6 o clock" -> "6:00")
+    clean = clean.replace(/(\d+)\s*(o'clock|o\s*clock|o'\s*clock)\b/g, '$1:00');
+
+    // Remove numeric ordinal suffixes (st, nd, rd, th) from digits (e.g. "21st" -> "21")
+    clean = clean.replace(/(\d+)(st|nd|rd|th)\b/g, '$1');
+
+    // Handle a.m. / p.m. -> am / pm
+    clean = clean.replace(/([ap])\s*\.\s*m\s*\./gi, '$1m');
+    clean = clean.replace(/([ap])\s*\.\s*m/gi, '$1m');
+
+    // Normalize hour without minutes + am/pm (e.g., "12pm" -> "12:00 pm", "6 pm" -> "6:00 pm")
+    clean = clean.replace(/(?<!:)\b(\d{1,2})\s*(am|pm)\b/gi, '$1:00 $2');
+
+    // Ensure there is a space before am/pm for cases that already have minutes (e.g., "12:00pm" -> "12:00 pm")
+    clean = clean.replace(/(\d{2})\s*(am|pm)\b/gi, '$1 $2');
+
+    // Insert space between 4-digit year and a 4-digit time (e.g., "20061200" -> "2006 12:00", "2006 1200" -> "2006 12:00")
+    clean = clean.replace(/\b(19\d{2}|20\d{2})\s*(\d{2})(\d{2})\b(?!:)/g, '$1 $2:$3');
+
+    // Insert space between 4-digit year and a starting hour/minute digits (e.g., "200612" -> "2006 12:00", "200612:00" -> "2006 12:00")
+    clean = clean.replace(/\b(19\d{2}|20\d{2})\s*(\d{1,2})\b(?!:)/g, '$1 $2:00');
+    clean = clean.replace(/\b(19\d{2}|20\d{2})\s*(\d{2}:\d{2})\b/g, '$1 $2');
+
+    return clean;
+  }
+
+  function validateInput(type, val) {
+    if (type === 'email') return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
+    if (type === 'number') return !isNaN(val) && val.trim() !== '';
+    if (type === 'phone') return /^\+?[\d\s-]{7,15}$/.test(val);
+    if (type === 'url') return /^(http|https):\/\/[^ "]+$/.test(val);
+    if (type === 'date' || type === 'datetime') {
+      const normalized = normalizeDateTimeString(val);
+      const isValidDate = !isNaN(Date.parse(normalized)) && normalized.trim() !== '';
+      if (!isValidDate) return false;
+      if (type === 'datetime') {
+        // Must contain a time component: either a colon followed by digits or am/pm
+        const hasTime = /:\d{2}|\b(am|pm)\b/i.test(normalized);
+        return hasTime;
+      }
+      return true;
+    }
+    if (type.startsWith('custom_')) {
+      const cName = type.replace('custom_', '');
+      const custObj = customRegexList?.find(c => c.name === cName);
+      if (custObj && custObj.regex) { try { return new RegExp(custObj.regex).test(val); } catch(e){ return false; } }
+    }
+    return val.trim().length > 0;
+  }
+
+  // ── ⚡ SYNCHRONIZED ARCHITECTURE STEP EXECUTION LOOP ──
+  async function executeStep(flow, idx) {
+    if (!sessionIdRef.current) return;
+    if (!flow || !flow.steps) return;
+    if (idx === 9999) {
+      await pushMessage(botMsg('Flow sequence completed.', 'system'));
+      setIsEnded(true);
+      if (sessionIdRef.current) {
+        try {
+          await API.patch(`/chat/sessions/${sessionIdRef.current}/transfer`, {
+            status: 'completed'
+          });
+        } catch (err) {}
+        try {
+          await API.patch(`/chat/sessions/${sessionIdRef.current}`, {
+            variables: {
+              sys_stt_chars: sttCharsRef.current,
+              sys_tts_chars: ttsCharsRef.current
+            }
+          });
+        } catch (err) {}
+      }
+      return;
+    }
+    if (idx >= flow.steps.length) {
+      return;
+    }
+
+    const step = flow.steps[idx]; 
+    const d = step.data || {};
+    setStepIndex(idx);
+
+    if (step.type === 'text') {
+      const parsedText = parseText(d.text || '');
+      
+      if (speakerOnRef.current && voiceModeActiveRef.current) {
+        setIsTyping(false);
+        pushMessage(botMsg(parsedText, 'bot', { buttons: d.buttons }, step.id));
+        await audio.speak(parsedText, { force: true });
+      } else {
+        await pushMessage(botMsg(parsedText, 'bot', { buttons: d.buttons }, step.id));
+      }
+
+      if (d.buttons && d.buttons.length > 0) { 
+        setWaitingType('button'); 
+      } else { 
+        const delay = voiceModeActiveRef.current ? 100 : 800; // Fluid lookahead delay painting
+        stepTimeoutRef.current = setTimeout(() => executeStep(flow, idx + 1), delay); 
+      }
+    } 
+    else if (step.type === 'quick_reply') {
+      setIsTyping(false); // 💡 BUGFIX: Force clear old bubble animation frames
+      const parsedQuestion = parseText(d.question);
+      
+      if (speakerOnRef.current && voiceModeActiveRef.current) {
+        pushMessage(botMsg(parsedQuestion, 'bot', {}, step.id));
+        pushMessage(botMsg('', 'bot', { from: 'quickreply', replies: d.replies||[], saveTo: d.saveToVariable }, step.id));
+        await audio.speak(parsedQuestion, { force: true });
+      } else {
+        await pushMessage(botMsg(parsedQuestion, 'bot', null, step.id));
+        await pushMessage(botMsg('', 'bot', { from: 'quickreply', replies: d.replies||[], saveTo: d.saveToVariable }, step.id));
+      }
+      setWaitingType('quick_reply');
+    } 
+    else if (step.type === 'user_input') {
+      setIsTyping(false); // 💡 BUGFIX: Drop typing loader status flags to instantly open text field locks
+      const parsedInputQuestion = parseText(d.question || 'Please enter value:');
+      
+      if (speakerOnRef.current && voiceModeActiveRef.current) {
+        pushMessage(botMsg(parsedInputQuestion, 'bot', {}, step.id));
+        await audio.speak(parsedInputQuestion, { force: true });
+      } else {
+        await pushMessage(botMsg(parsedInputQuestion, 'bot', null, step.id));
+      }
+
+      setValidationData({ type: d.validation || 'text', saveTo: d.saveToAttribute, error: d.errorMessages?.[0] || 'Invalid format.', useAIPipeline: d.useAIPipeline, intentGroupId: d.intentGroupId });
+      setWaitingType('user_input');
+    }
+    else if (step.type === 'image') {
+      const imgSrc = d.sourceType === 'upload' ? d.base64 : d.url;
+      if (imgSrc) {
+        await pushMessage(botMsg('', 'bot', { image: imgSrc }, step.id));
+      }
+      stepTimeoutRef.current = setTimeout(() => executeStep(flow, idx + 1), 1200); // Breathe space for media processing
+    } 
+    else if (step.type === 'gallery') {
+      await pushMessage(botMsg('', 'bot', { gallery: d.cards }, step.id));
+      const hasRoutingButtons = d.cards?.some(c => c.buttonLabel && c.buttonType === 'flow');
+      if (hasRoutingButtons) {
+        setStepIndex(idx);
+        setWaitingType('gallery_button');
+      } else {
+        stepTimeoutRef.current = setTimeout(() => executeStep(flow, idx + 1), 1400); // Breathe space for carousel slider templates
+      }
+    } 
+    else if (step.type === 'variable') {
+      if (d.varName && d.val) {
+        let parsedVal = parseText(d.val);
+        if (/[+\-*/]/.test(parsedVal) && /\d/.test(parsedVal)) { 
+          let mathReadyVal = parsedVal.replace(/[a-zA-Z]/g, '').trim();
+          try { parsedVal = Function('"use strict";return (' + mathReadyVal + ')')(); } catch(e){} 
+        }
+        saveVar(d.varName, parsedVal);
+      }
+      executeStep(flow, idx + 1);
+    }
+    else if (step.type === 'json_api') {
+      setIsTyping(true);
+      let responseText = '';
+      if (d.mode === 'mock') {
+        responseText = d.mockResponse || '';
+        await new Promise(r => setTimeout(r, 600));
+      } else {
+        try {
+          const res = await API.post('/agents/test-webhook', {
+            url: d.url,
+            method: d.method,
+            queryParams: d.webhookQuery,
+            headers: d.webhookHeaders,
+            authType: d.webhookAuthType,
+            authBasicUsername: d.webhookAuthBasicUsername,
+            authBasicPassword: d.webhookAuthBasicPassword,
+            authBearerToken: d.webhookAuthBearerToken,
+            bodyType: d.webhookBodyType,
+            bodyJson: d.webhookBodyJson,
+            simulatorVariables: varsRef.current
+          });
+          
+          if (res.data && res.data.response) {
+            responseText = res.data.response;
+          } else {
+            responseText = typeof res.data === 'object' ? JSON.stringify(res.data) : String(res.data);
+          }
+        } catch (e) {
+          responseText = `{"error": "${e?.response?.data?.error || e.message}"}`;
+        }
+      }
+      if (d.param) {
+        saveVar(d.param, responseText);
+      }
+      setIsTyping(false);
+      executeStep(flow, idx + 1);
+    }
+    else if (step.type === 'snippet') {
+      if (d.snippetId) {
+        setIsTyping(true);
+        try {
+          const res = await API.get(`/agents/${agentId || AGENT_ID}/snippets`);
+          const snippets = res.data || [];
+          const snippet = snippets.find(s => s.id === d.snippetId);
+          if (snippet && snippet.code) {
+            const func = new Function('params', snippet.code + '\n return typeof execute === "function" ? execute(params) : null;');
+            const result = await Promise.resolve(func(varsRef.current));
+            if (result && typeof result === 'object' && !Array.isArray(result)) {
+              Object.keys(result).forEach(k => saveVar(k, result[k]));
+            }
+          }
+        } catch (e) {
+          console.error("Simulator Snippet Execution Error:", e);
+        }
+        setIsTyping(false);
+      }
+      executeStep(flow, idx + 1);
+    }
+    else if (step.type === 'end_conversation') {
+      if (d.farewellMessage && d.farewellMessage.trim() !== '') {
+        const parsedText = parseText(d.farewellMessage);
+        pushMessage(botMsg(parsedText, 'bot', null, step.id));
+      }
+      setWaitingType(null);
+      setTimeout(() => executeStep(flow, 9999), 500);
+      return;
+    }
+    else if (step.type === 'pause') {
+      setIsTyping(true);
+      setTimeout(() => {
+        setIsTyping(false);
+        executeStep(flow, idx + 1);
+      }, d.duration || 2000);
+    }
+    else if (step.type === 'if_else') {
+      const conditions = d.conditions || [{
+        variableName: d.variableName,
+        operator: d.operator,
+        value: d.value
+      }];
+      const matchType = d.matchType || 'AND';
+      
+      let finalConditionMet = conditions.length > 0 ? (matchType === 'AND' ? true : false) : false;
+
+      for (const cond of conditions) {
+        const cleanCheckName = (cond.variableName||'').replace(/[{}]/g, '');
+        const varVal = varsRef.current[cleanCheckName]; 
+        const compVal = cond.value; 
+        let conditionMet = false;
+
+        switch(cond.operator) {
+          case '==': conditionMet = (varVal == compVal); break;
+          case '!=': conditionMet = (varVal != compVal); break;
+          case '<': conditionMet = (Number(varVal) < Number(compVal)); break;
+          case '>': conditionMet = (Number(varVal) > Number(compVal)); break;
+          case '<=': conditionMet = (Number(varVal) <= Number(compVal)); break;
+          case '>=': conditionMet = (Number(varVal) >= Number(compVal)); break;
+          case 'Is Set': conditionMet = (varVal !== undefined && varVal !== null && varVal !== ''); break;
+          case 'Is Not Set': conditionMet = (!varVal); break;
+          case 'Like': conditionMet = (String(varVal).toLowerCase().includes(String(compVal).toLowerCase())); break;
+        }
+
+        if (matchType === 'AND') {
+          finalConditionMet = finalConditionMet && conditionMet;
+        } else {
+          finalConditionMet = finalConditionMet || conditionMet;
+        }
+      }
+
+      if (finalConditionMet && d.targetFlowName) {
+        const targetFlow = groups.flatMap(g => g.flows).find(f => f.name === d.targetFlowName);
+        if (targetFlow) { setCurrentFlow(targetFlow); setTimeout(() => executeStep(targetFlow, 0), 800); return; }
+      }
+      executeStep(flow, idx + 1);
+    }
+    else if (step.type === 'flow_point') {
+        const targetFlow = groups.flatMap(g => g.flows).find(f => f.name === d.targetFlowName);
+        if (targetFlow) {
+          const targetIndex = typeof d.targetStepIndex !== 'undefined' ? parseInt(d.targetStepIndex) : 0;
+          setCurrentFlow(targetFlow);
+          setTimeout(() => executeStep(targetFlow, isNaN(targetIndex) ? 0 : targetIndex), 800);
+          return;
+        }
+        executeStep(flow, idx + 1);
+    }
+    else if (step.type === 'agent') {
+      const targetAgentName = d.agentName || 'Agent M';
+      setIsTyping(true);
+
+      try {
+        const res = await API.get(`/agents/${agentId || AGENT_ID}/agentm`);
+        const agents = res.data || [];
+        const agentM = agents.find(a => a.name === targetAgentName);
+
+        if (!agentM) {
+           await pushMessage(botMsg(`Agent M configuration missing: ${targetAgentName}`, 'system'));
+           setIsTyping(false);
+           setTimeout(() => executeStep(flow, idx + 1), 500);
+           return;
+        }
+
+        const promptInput = lastUserMessageRef.current || "Hello";
+        let systemInstruction = agentM.prompt;
+        let toolsList = agentM.tools || [];
+        if (typeof toolsList === 'string') {
+            try { toolsList = JSON.parse(toolsList); } catch(e) { toolsList = []; }
+        }
+
+        const allFlows = groups?.flatMap(g => g.flows) || [];
+        const allFlowNames = allFlows.map(f => f.name);
+
+        if (toolsList.includes('transition')) {
+            const currentFlowName = currentFlow?.name || 'Unknown';
+            const otherFlows = allFlowNames.filter(name => name.toLowerCase() !== currentFlowName.toLowerCase());
+            systemInstruction += `\n\n[SYSTEM TOOL INSTRUCTION]: You are currently inside the flow: "${currentFlowName}". DO NOT transition to the current flow. \n- If the user's intent clearly matches one of the OTHER available flows: [${otherFlows.join(', ')}], you MUST output EXACTLY: {"transition": "Exact Flow Name"}\n- If the user explicitly asks to exit, end the conversation, or says they are completely done, output EXACTLY: {"transition": "END"}`;
+        }
+
+        const response = await API.post(`/llm/generate`, {
+           prompt: systemInstruction,
+           userMessage: promptInput,
+           temperature: agentM.temperature ?? 0.7,
+           maxTokens: agentM.maxTokens ?? 200,
+           model: agentM.model || 'llama-3.3-70b-versatile',
+           stopSequence: agentM.stopSequence || undefined,
+           agentId: agentId || AGENT_ID,
+           cognitiveSearchEnabled: toolsList.includes('cognitive_search') || toolsList.includes('knowledge_base')
+        });
+        
+        setIsTyping(false);
+        const llmResponse = response.data.response ? response.data.response.trim() : '';
+
+        let isTransitioning = false;
+        if (toolsList.includes('transition')) {
+            let transitionTarget = null;
+            const match = llmResponse.match(/"transition"\s*:\s*"([^"]+)"/i);
+            if (match) {
+                transitionTarget = match[1];
+            } else {
+                try {
+                    const parsed = JSON.parse(llmResponse);
+                    if (parsed && parsed.transition) transitionTarget = parsed.transition;
+                } catch(e) {}
+            }
+
+            if (transitionTarget) {
+                const normalizedTarget = transitionTarget.toLowerCase().replace(/[-_]/g, ' ').trim();
+                    if (normalizedTarget === 'end' || normalizedTarget === 'exit') {
+                        setWaitingType(null);
+                        setTimeout(() => executeStep(currentFlow, 9999), 500); 
+                        isTransitioning = true;
+                        return;
+                    }
+                    const targetFlow = allFlows.find(f => {
+                        const normalizedFlow = f.name.toLowerCase().replace(/[-_]/g, ' ').trim();
+                        return normalizedFlow === normalizedTarget || normalizedFlow.includes(normalizedTarget) || normalizedTarget.includes(normalizedFlow);
+                    });
+                    if (targetFlow) {
+                        setCurrentFlow(targetFlow);
+                        setTimeout(() => executeStep(targetFlow, 0), 800);
+                        isTransitioning = true;
+                        return;
+                    }
+            }
+        }
+
+        if (!isTransitioning) {
+            if (speakerOnRef.current && voiceModeActiveRef.current) {
+                setIsTyping(true);
+                const messageObj = botMsg(llmResponse, 'bot', {}, step.id);
+                pushMessage(messageObj);
+                audio.speak(llmResponse, { force: true }, (duration) => {
+                    setIsTyping(false);
+                    setMessages(prev => 
+                        prev.map(m => m.id === messageObj.id ? {
+                            ...m,
+                            metadata: { ...m.metadata, audioDuration: duration }
+                        } : m)
+                    );
+                });
+            } else {
+                await pushMessage(botMsg(llmResponse, 'bot', null, step.id));
+            }
+            setStepIndex(idx);
+            setWaitingType('agent_chat'); 
+        }
+      } catch (e) {
+          setIsTyping(false);
+          await pushMessage(botMsg(`Error communicating with Agent M: ${e?.response?.data?.error || e.message}`, 'system'));
+          stepTimeoutRef.current = setTimeout(() => executeStep(flow, idx + 1), 500);
+      }
+    }
+    else if (step.type === 'llm_prompt') {
+      let systemPrompt = parseText(d.prompt || '');
+      let temperature = d.temperature ?? 0.7;
+      let maxTokens = d.maxTokens ?? 200;
+      let model = d.model || 'FloatGPT small 24b';
+
+      let stopSequence = d.stopSequence || d.stopSequences || undefined;
+
+      if (d.promptTemplateId && promptsList?.length > 0) {
+        const template = promptsList.find(p => p.id === d.promptTemplateId);
+        if (template) {
+          systemPrompt = parseText(template.prompt || '');
+          temperature = template.temperature ?? 0.7;
+          maxTokens = template.maxTokens ?? 200;
+          model = template.model || 'FloatGPT small 24b';
+          stopSequence = template.stopSequence || undefined;
+        }
+      }
+
+      const saveTo = d.saveVariable;
+      const userMessage = lastUserMessageRef.current || 'No user input yet.';
+
+      setIsTyping(true);
+
+      try {
+        const response = await API.post(`/llm/generate`, {
+          prompt: systemPrompt,
+          userMessage: userMessage,
+          temperature,
+          maxTokens,
+          model,
+          stopSequence,
+          promptTemplateId: d.promptTemplateId,
+          agentId: agentId || AGENT_ID,
+          cognitiveSearchEnabled: !!d.enableKnowledgeBase
+        });
+
+        setIsTyping(false);
+        const llmReply = response.data.response;
+        if (d.showUser !== false) {
+          if (speakerOnRef.current && voiceModeActiveRef.current) {
+            setIsTyping(true);
+            const messageObj = botMsg(llmReply, 'bot', {}, step.id);
+            pushMessage(messageObj);
+            audio.speak(llmReply, { force: true }, (duration) => {
+              setIsTyping(false);
+              setMessages(prev => 
+                prev.map(m => m.id === messageObj.id ? {
+                  ...m,
+                  metadata: { ...m.metadata, audioDuration: duration }
+                } : m)
+              );
+            });
+          } else {
+            await pushMessage(botMsg(llmReply, 'bot', null, step.id));
+          }
+        }
+
+        // Always persist to the 'last_ai_response' pipeline variable (matches backend behaviour)
+        saveVar('last_ai_response', llmReply);
+
+        if (saveTo) {
+          saveVar(saveTo, llmReply);
+        }
+        executeStep(flow, idx + 1);
+      } catch (error) {
+        setIsTyping(false);
+        console.error('LLM API error:', error);
+        await pushMessage(botMsg('❌ Sorry, the LLM service is not responding.', 'system'));
+        executeStep(flow, idx + 1);
+      }
+    } 
+    else if (step.type === 'transfer_to_agent') {
+      const targetPoolId = d.agentPoolId;
+      const transferText = `🔀 Connecting you to a live support representative...`;
+      
+      await pushMessage(botMsg(transferText, 'system', null, step.id));
+      if (speakerOnRef.current && voiceModeActiveRef.current) audio.speak("Transferring your request to a live support pool representative. Please hold.", { force: true });
+
+      if (sessionIdRef.current) {
+        try {
+          await API.patch(`/chat/sessions/${sessionIdRef.current}/transfer`, {
+            status: 'awaiting_agent',
+            target_group_id: targetPoolId || null
+          });
+        } catch (err) {
+          console.error("Backend handoff mutation link rejected:", err);
+        }
+      }
+
+      setStepIndex(idx);
+      setWaitingType('handoff_lock'); 
+      setIsTyping(true); 
+    }
+    else {
+      executeStep(flow, idx + 1);
+    }
+  };
+
+  const startEngine = async (voiceModeSelected = false) => {
+    setViewMode('chat');
+    setSpeakerOn(voiceModeSelected);
+    setMessages([]);
+    setVariables({});
+    varsRef.current = {};
+    lastUserMessageRef.current = '';
+    setWaitingType(null);
+    setIsTyping(false);
+    
+    setInput('');
+    setValidationData(null);
+    
+    setIsEnded(false);
+    setFeedbackRating(null);
+    setHoverRating(0);
+    setHasSubmittedFeedback(false);
+    setExtractionDone(false);
+    setExtractionEmail('');
+    
+    setIsMuted(false);
+    setIsVoiceCall(voiceModeSelected);
+    setSttChars(0);
+    setTtsChars(0);
+    voiceModeActiveRef.current = voiceModeSelected;
+    audio.setVoiceModeActive(voiceModeSelected); 
+    audio.silence();
+
+    clearInterval(timerRef.current);
+    clearTimeout(stepTimeoutRef.current);
+    
+    const targetFlow = groups?.flatMap(g => g.flows).find(f => f.id === activeFlowId);
+    setCurrentFlow(targetFlow);
+
+    let newSid = null;
+    try {
+      const targetAgentId = agentId || AGENT_ID;
+      const res = await API.post('/chat/sessions', { 
+        agent_id: targetAgentId, 
+        channel: voiceModeSelected ? 'voice' : 'chat', 
+        user_identifier: `Sim_User_${Math.floor(1000 + Math.random() * 9000)}` 
+      });
+      newSid = res.data.id || res.data.session?.id; 
+
+      if (res.data.variablesSnapshot) {
+        setVariables(res.data.variablesSnapshot);
+        varsRef.current = { ...res.data.variablesSnapshot };
+      }
+    } catch (e) {
+      console.error("Failed to build backend session context trace:", e);
+    }
+    
+    setSessionId(newSid);
+    sessionIdRef.current = newSid; 
+
+    if (socketRef.current && newSid) {
+      socketRef.current.emit("join_session", { sessionId: newSid });
+    }
+
+    if (voiceModeSelected && newSid) {
+      audio.startListening();
+    }
+
+    setIsOpen(true);
+
+    if (targetFlow) { 
+      await pushMessage(botMsg(`[Kernel] Initializing: ${targetFlow.name} (${voiceModeSelected ? 'VOICE CALL' : 'TEXT CHAT'})`, 'system')); 
+      stepTimeoutRef.current = setTimeout(() => executeStep(targetFlow, 0), 1200); 
+    } else {
+      await pushMessage(botMsg(`Please select a flow from the sidebar to begin testing.`, 'system')); 
+    }
+  };
+
+  const showHistoryList = async () => {
+    setViewMode('list');
+    setIsLoadingList(true);
+    audio.silence();
+    try {
+      const res = await API.get('/chat/sessions');
+      setSessionList(res.data);
+    } catch(e) { } 
+    setIsLoadingList(false);
+  };
+
+  const loadSessionHistory = async (id) => {
+    setViewMode('readonly');
+    setSessionId(id);
+    setMessages([]);
+    try {
+      const res = await API.get(`/chat/sessions/${id}/messages`);
+      if (res.data && res.data.length > 0) {
+        const history = res.data.map(m => ({
+          from: m.role === 'bot' ? 'bot' : m.role === 'system' ? 'system' : 'user',
+          text: m.content,
+          time: new Date(m.sent_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }));
+        setMessages(history);
+      } else {
+        setMessages([{ from: 'system', text: 'No messages found for this session.'}]);
+      }
+    } catch(e) { } 
+  };
+
+  const handleCloseChatPane = async () => {
+    audio.silence();
+    audio.stopListening();
+    audio.stopRecording(sessionIdRef.current);
+    audio.setVoiceModeActive(false);
+    voiceModeActiveRef.current = false;
+    setIsVoiceCall(false);
+    setIsMuted(false);
+    setSpeakerOn(false);
+    setMessages([]);
+    setSessionId(null);
+    sessionIdRef.current = null;
+    setWaitingType(null);
+    setIsEnded(false);
+    setSttChars(0);
+    setTtsChars(0);
+    sttCharsRef.current = 0;
+    ttsCharsRef.current = 0;
+
+    clearInterval(timerRef.current);
+    clearTimeout(stepTimeoutRef.current);
+
+    if (sessionIdRef.current) {
+      try {
+        await API.patch(`/chat/sessions/${sessionIdRef.current}`, { 
+          status: 'completed',
+          variables: {
+            sys_stt_chars: sttCharsRef.current,
+            sys_tts_chars: ttsCharsRef.current
+          }
+        });
+      } catch (err) {
+        console.error('Failed to terminate session on backend:', err);
+      }
+    }
+    setMessages([]);
+    setWaitingType(null);
+    setVariables({});
+    varsRef.current = {};
+    setSessionId(null);
+    sessionIdRef.current = null;
+    setIsOpen(false);
+  };
+
+  const handleSend = async () => {
+    if (waitingType === 'voicemail_recording') return;
+    if (!input.trim() || !waitingType || viewMode === 'readonly' || waitingType === 'handoff_lock') return;
+    const val = input.trim(); 
+    
+    if (await handleVoicemailStateIntercept(val)) {
+      setInput('');
+      return;
+    }
+
+    if (matchAndTriggerButtonOrReply(val)) {
+      setInput('');
+      return;
+    }
+
+    lastUserMessageRef.current = input;
+    await pushMessage(userMsg(val)); 
+    setInput('');
+
+    if (waitingType === 'live_chat_passthrough') {
+      socketRef.current.emit("send_chat_message", {
+        sessionId: sessionIdRef.current,
+        role: 'user',
+        content: val
+      });
+      return;
+    }
+
+    if (waitingType === 'user_input' && validationData) {
+      if (validationData.useAIPipeline) {
+        setWaitingType(null);
+        setIsTyping(true);
+        try {
+          const historyPayload = [...messages, userMsg(val)].map(m => ({ role: m.isUser ? 'user' : 'assistant', content: m.text }));
+          const res = await API.post(`/agents/${agentId}/chat/pipeline`, { 
+            text: val, 
+            intentGroupId: validationData.intentGroupId,
+            history: historyPayload,
+            variables: varsRef.current
+          });
+          setIsTyping(false);
+          const pipelineResult = res.data;
+
+          if (pipelineResult.slots) {
+            varsRef.current = { ...varsRef.current, ...pipelineResult.slots };
+            setVariables({ ...varsRef.current });
+            
+            // Sync all slots to DB variables table
+            for (const [k, v] of Object.entries(pipelineResult.slots)) {
+              saveVar(k, v);
+            }
+          }
+
+          if (pipelineResult.type === 'SLOT_PROMPT') {
+            await pushMessage(botMsg(parseText(pipelineResult.content || ''), 'bot'));
+            setWaitingType('user_input');
+          } else if (pipelineResult.type === 'FLOW') {
+            const tFlow = groups.flatMap(g => g.flows).find(f => f.name === pipelineResult.flowName);
+            if (tFlow) {
+              setCurrentFlow(tFlow);
+              setTimeout(() => executeStep(tFlow, 0), 500);
+            } else {
+              await pushMessage(botMsg(`Error: Flow '${pipelineResult.flowName}' not found.`, 'bot'));
+            }
+          } else if (pipelineResult.type === 'DIALOG') {
+            const dialog = pipelineResult.dialog;
+            await pushMessage(botMsg(parseText(dialog.text || ''), 'bot', { buttons: dialog.buttons }));
+            if (dialog.buttons && dialog.buttons.length > 0) setWaitingType('button');
+          } else {
+            // Default TEXT response
+            await pushMessage(botMsg(parseText(pipelineResult.content || ''), 'bot'));
+            setWaitingType(null);
+            setTimeout(() => executeStep(currentFlow, stepIndex + 1), 500);
+          }
+        } catch (e) {
+          setIsTyping(false);
+          await pushMessage(botMsg("Pipeline Error: " + (e.response?.data?.error || e.message), 'bot'));
+        }
+        return;
+      }
+
+      let finalVal = val;
+      if (validationData.type === 'date' || validationData.type === 'datetime') {
+        finalVal = normalizeDateTimeString(val);
+      }
+      if (!validateInput(validationData.type, finalVal)) { 
+        setTimeout(() => pushMessage(botMsg(validationData.error || 'Validation failed.')), 400); 
+        return; 
+      }
+      if (validationData.saveTo) saveVar(validationData.saveTo, finalVal);
+      
+      setWaitingType(null); 
+      setTimeout(() => executeStep(currentFlow, stepIndex + 1), 500);
+    }
+
+    if (waitingType === 'agent_chat') {
+      setWaitingType(null);
+      setTimeout(() => executeStep(currentFlow, stepIndex), 500);
+    }
+  };
+
+  const handleToggleManualMicButton = () => {
+    if (isP2PCallActive) {
+      if (localStreamRef.current) {
+        const audioTrack = localStreamRef.current.getAudioTracks()[0];
+        if (audioTrack) {
+          audioTrack.enabled = !audioTrack.enabled;
+          setIsMuted(!audioTrack.enabled);
+        }
+      }
+      return;
+    }
+    if (audio.isListening || !isMuted) {
+      setIsMuted(true);
+      audio.stopListening();
+    } else {
+      setIsMuted(false);
+      if (!isVoiceCall) {
+        audio.startListening();
+      }
+    }
+  };
+
+  async function handleButtonAction(btn) {
+    if (viewMode === 'readonly' || waitingType === 'handoff_lock') return;
+    await pushMessage(userMsg(`Clicked: ${btn.label || btn.buttonLabel}`));
+    audio.silence();
+    
+    const actionType = btn.type || btn.buttonType;
+    const actionTarget = btn.target || btn.buttonTarget;
+
+    if (actionType === 'flow' && actionTarget) {
+      const tFlow = groups.flatMap(g => g.flows).find(f => f.name.toLowerCase() === actionTarget.toLowerCase());
+      if (tFlow) { 
+        setWaitingType(null);
+        setCurrentFlow(tFlow);
+        setTimeout(() => executeStep(tFlow, 0), 800); 
+      }
+    } else if (actionType === 'url' && actionTarget) {
+      window.open(actionTarget, '_blank'); 
+      setWaitingType(null);
+      setTimeout(() => executeStep(currentFlow, stepIndex + 1), 500);
+    }
+  }
+
+  const endAgentCall = async () => {
+    clearInterval(timerRef.current); 
+    setWaitingType(null);
+    const resolvedText = `⏱ Agent call resolved. Duration: ${agentTimer}s`;
+    await pushMessage(botMsg(resolvedText, 'system')); 
+    if (speakerOnRef.current && voiceModeActiveRef.current) audio.speak(resolvedText, { force: true }); 
+    setTimeout(() => executeStep(currentFlow, stepIndex + 1), 800);
+  };
+
+  const lastBotMsg = [...messages].reverse().find(m => m.from === 'bot' || m.role === 'bot' || m.role === 'assistant');
+  let isDateInput = false;
+  let isDateTimeInput = false;
+  let isTimeInput = false;
+  let dateLockPast = true;
+  let timeMin = "09:00";
+  let timeMax = "23:59";
+  
+  if (lastBotMsg) {
+    const contentStr = lastBotMsg.text || lastBotMsg.content || '';
+    const parsed = extractJSON(contentStr);
+    if (parsed && parsed.type === 'user_input') {
+      if (parsed.validation === 'date') {
+        isDateInput = true;
+        dateLockPast = parsed.lockPast !== false;
+      } else if (parsed.validation === 'datetime') {
+        isDateTimeInput = true;
+      } else if (parsed.validation === 'time') {
+        isTimeInput = true;
+        timeMin = parsed.min || "09:00";
+        timeMax = parsed.max || "23:59";
+      }
+    }
+  }
+
+  const renderTextWithLinks = (text) => {
+    if (!text) return null;
+    const urlRegex = /(https?:\/\/[^\s]+|www\.[^\s]+|[a-zA-Z0-9.-]+\.(?:com|org|net|edu|gov|co|in|io|app|dev|xyz|me|online|info|us|uk|ca)(?:\/[^\s]*)?)/gi;
+    const parts = String(text).split(urlRegex);
+    return parts.map((part, index) => {
+      if (urlRegex.test(part)) {
+        const href = /https?:\/\//i.test(part) ? part : `https://${part}`;
+        return (
+          <a
+            key={index}
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-blue-500 hover:text-blue-700 underline break-all inline font-semibold cursor-pointer relative z-50 pointer-events-auto"
+            onClick={(e) => {
+              e.stopPropagation();
+            }}
+          >
+            {part}
+          </a>
+        );
+      }
+      return part;
+    });
+  };
+
+  const formatTextWithMarkdown = (text) => {
+    if (!text) return null;
+    const parts = String(text).split(/(\*\*[^*]+\*\*)/g);
+    return (
+      <span style={{ whiteSpace: 'pre-wrap' }}>
+        {parts.map((part, index) => {
+          if (part.startsWith('**') && part.endsWith('**')) {
+            return <strong key={index} className="font-bold">{renderTextWithLinks(part.slice(2, -2))}</strong>;
+          }
+          return <React.Fragment key={index}>{renderTextWithLinks(part)}</React.Fragment>;
+        })}
+      </span>
+    );
+  };
+
+  const renderBubbleText = (text) => {
+    return (
+      <MessageBubbleContent 
+        text={text} 
+        viewMode={viewMode}
+        waitingType={waitingType}
+        audio={audio}
+        pushMessage={pushMessage}
+        userMsg={userMsg}
+        setInput={setInput}
+        handleSend={handleSend}
+        formatTextWithMarkdown={formatTextWithMarkdown}
+        setLightboxImg={setLightboxImg}
+      />
+    );
+  };
+
+  return (
+    <>
+      {lightboxImg && (
+        <div className="fixed inset-0 z-[100] bg-black/90 flex flex-col items-center justify-center p-4 backdrop-blur-md">
+          <button onClick={() => setLightboxImg(null)} className="absolute top-6 right-6 text-white"><X size={32}/></button>
+          <img src={lightboxImg} className="max-w-[90vw] max-h-[90vh] object-contain rounded-xl" alt="Expanded Layout Content" />
+        </div>
+      )}
+
+      {/* ── DUAL FLOATING ACTION CONTROLLERS (FAB) ── */}
+      {!isOpen && (
+        <div className="fixed bottom-6 right-[250px] flex flex-col items-end gap-3 z-50">
+          {/* Expanded Options */}
+          {isFabOpen && (
+            <div className="flex flex-col gap-2 mb-2 animate-fade-in-up">
+              {isVoiceCall ? (
+                <button
+                  onClick={() => { stopP2PCall(); setIsFabOpen(false); }}
+                  className="flex items-center justify-center gap-2 px-5 py-3 rounded-full text-sm font-bold bg-rose-600 text-white shadow-xl hover:bg-rose-700 transition-all cursor-pointer animate-pulse-soft shadow-rose-600/30"
+                >
+                  <Globe size={18} />
+                  End Call
+                </button>
+              ) : (
+                <>
+                  <button 
+                    onClick={() => { startEngine(false); setIsFabOpen(false); }} 
+                    className="flex items-center gap-3 px-5 py-3 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl hover:-translate-y-1 hover:shadow-2xl transition-all text-slate-800 dark:text-slate-100 text-xs font-bold"
+                  >
+                    <div className="w-8 h-8 rounded-full bg-[#714B67]/10 flex items-center justify-center text-[#714B67]">
+                      <MessageCircle size={16} />
+                    </div>
+                    <span>Chat Mode</span>
+                  </button>
+
+                  <button 
+                    onClick={() => { startEngine(true); setIsFabOpen(false); }} 
+                    className="flex items-center gap-3 px-5 py-3 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl hover:-translate-y-1 hover:shadow-2xl transition-all text-slate-800 dark:text-slate-100 text-xs font-bold"
+                  >
+                    <div className="w-8 h-8 rounded-full bg-[#714B67]/10 flex items-center justify-center text-[#714B67]">
+                      <Mic size={16} />
+                    </div>
+                    <span>Voice Call</span>
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Main FAB */}
+          <button
+            onClick={() => setIsFabOpen(!isFabOpen)}
+            className={`w-14 h-14 rounded-full shadow-2xl flex items-center justify-center transition-all duration-300 hover:scale-110 ${
+              isFabOpen ? 'bg-slate-800 rotate-90' : 'bg-white'
+            }`}
+          >
+            {isFabOpen ? (
+              <X size={24} className="text-white" />
+            ) : (
+              <img src="/voxora_favicon.png" alt="Voxora" className="w-8 h-8 object-contain" />
+            )}
+          </button>
+        </div>
+      )}
+
+      {isOpen && (
+        <div className="fixed bottom-24 right-[250px] w-[360px] bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 flex flex-col overflow-hidden animate-fade-in" style={{ height: 600 }}>
+
+          <div className="bg-slate-900 px-4 py-3 flex items-center justify-between shadow-md z-10 border-b border-slate-800 shrink-0">
+            <div className="flex items-center gap-2.5">
+              {(viewMode === 'chat' || viewMode === 'readonly') && (
+                <button onClick={showHistoryList} className="text-slate-400 hover:text-white mr-1" title="View Global History">
+                  <Globe size={16}/>
+                </button>
+              )}
+              {viewMode === 'list' && (
+                <button onClick={() => setViewMode('chat')} className="text-slate-400 hover:text-white mr-1">
+                  <ChevronLeft size={18}/>
+                </button>
+              )}
+              
+              <div className="w-7 h-7 rounded-lg bg-[#714B67] flex items-center justify-center"><Activity size={13} className="text-white"/></div>
+              <div className="leading-none">
+                <p className="text-white text-xs font-black tracking-tight">
+                  {viewMode === 'list' ? 'Global Archive' : viewMode === 'readonly' ? 'Archived Session' : isVoiceCall ? 'Voice Connection' : 'Live Simulator'}
+                </p>
+                <p className="text-[9px] text-slate-400 font-mono tracking-widest mt-0.5">
+                  {isP2PCallActive ? (isMuted ? '🎙️ P2P CALL MUTED' : p2pCallStatus.startsWith('reconnecting') ? `🎙️ ${p2pCallStatus.toUpperCase()}` : '🎙️ P2P CALL ACTIVE') : isVoiceCall ? (isMuted ? 'VOICE CALL MUTED' : 'VOICE CALL ACTIVE') : 'TEXT CHANNEL ACTIVE'}
+                </p>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-2">
+              <button onClick={() => startEngine(isVoiceCall)} className="text-slate-400 hover:text-white bg-slate-800 p-1.5 rounded-lg" title="Restart Context">
+                <RefreshCcw size={14}/>
+              </button>
+              <button onClick={handleCloseChatPane} className="text-slate-400 hover:text-white bg-slate-800 p-1.5 rounded-lg" title="Close Panel">
+                <X size={14}/>
+              </button>
+            </div>
+          </div>
+
+          {(viewMode === 'chat' || viewMode === 'readonly') && (
+            <div className="bg-slate-800 px-4 py-1.5 flex justify-between items-center text-[9px] font-bold text-slate-400 uppercase tracking-widest border-b border-slate-700 shrink-0">
+              <span className="truncate max-w-[150px]">F: {currentFlow?.name || '...'}</span>
+              <div className="flex items-center gap-3">
+                {isVoiceCall && (
+                  <span className="text-emerald-450 font-mono tracking-normal lowercase flex items-center gap-1.5 bg-slate-900/50 px-2 py-0.5 rounded border border-slate-700/60 normal-case">
+                    <span>STT: <strong className="text-emerald-400 font-black">{sttChars}</strong> chars</span>
+                    <span className="text-slate-600">|</span>
+                    <span>TTS: <strong className="text-emerald-400 font-black">{ttsChars}</strong> chars</span>
+                  </span>
+                )}
+                {isVoiceCall && <span className="text-rose-400 animate-pulse font-mono font-black">{isMuted ? "🎙️ CALL MUTED" : "🎙️ AUDIO MONITOR LIVE"}</span>}
+                {viewMode === 'readonly' ? <span className="text-amber-400">READ ONLY</span> : <span className="text-[#714B67]">VARS: {Object.keys(variables).length}</span>}
+              </div>
+            </div>
+          )}
+
+          {viewMode === 'list' ? (
+            <div className="flex-1 overflow-y-auto bg-slate-50 p-3">
+              {isLoadingList ? (
+                 <div className="text-center text-xs font-bold text-slate-400 mt-10 animate-pulse">Fetching Global Database...</div>
+              ) : sessionList.length === 0 ? (
+                 <div className="text-center text-xs font-bold text-slate-400 mt-10">No past conversations found across any flow.</div>
+              ) : (
+                sessionList.map(s => (
+                  <button key={s.id} onClick={() => loadSessionHistory(s.id)} className="w-full text-left p-3 mb-2 bg-white border border-slate-200 rounded-xl hover:border-[#714B67] transition-all shadow-sm">
+                    <div className="flex justify-between items-center mb-1">
+                      <span className="text-xs font-bold text-slate-800">Archived Test</span>
+                      <span className="text-[9px] text-slate-400 font-mono">{new Date(s.started_at).toLocaleString()}</span>
+                    </div>
+                    <span className="text-[10px] text-slate-500 font-mono block truncate">Session ID: {s.id}</span>
+                  </button>
+                ))
+              )}
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto px-4 py-5 space-y-4 bg-[#f7f8fa]">
+              {messages.map((m, i) => {
+                if (m.metadata?.from === 'quickreply') {
+                  return (
+                    <div key={i} className="flex flex-wrap gap-2 justify-end">
+                      {m.metadata.replies.map((r, j) => (
+                        <button key={j} disabled={viewMode === 'readonly' || waitingType === 'handoff_lock'} onClick={() => { 
+                          setMessages(prev => prev.filter(msg => msg.metadata?.from !== 'quickreply'));
+                          audio.silence();
+                          pushMessage(userMsg(r.label||'Option')); 
+                          if (m.metadata.saveTo) saveVar(m.metadata.saveTo, r.label); 
+                          setWaitingType(null); 
+                          if (r.target) {
+                            const tFlow = groups.flatMap(g => g.flows).find(f => f.name === r.target);
+                            if (tFlow) {
+                              setCurrentFlow(tFlow);
+                              setTimeout(() => executeStep(tFlow, 0), 500);
+                            } else {
+                              setTimeout(() => executeStep(currentFlow, stepIndex + 1), 500);
+                            }
+                          } else {
+                            setTimeout(() => executeStep(currentFlow, stepIndex + 1), 500); 
+                          }
+                        }} className="px-4 py-1.5 bg-white border-2 border-[#714B67] text-[#714B67] text-[11px] font-bold rounded-full disabled:opacity-50 shadow-sm">{r.label || 'Option'}</button>
+                      ))}
+                    </div>
+                  );
+                }
+                
+                if (m.from === 'system') return <div key={i} className="flex justify-center my-1"><span className="px-3 py-1 bg-slate-200/60 text-slate-500 text-[9px] font-black font-mono rounded-md uppercase tracking-wider">{m.text}</span></div>;
+                
+                return (
+                  <div key={i} className={`flex flex-col ${m.from === 'user' ? 'items-end' : 'items-start'}`}>
+                    {m.metadata?.image && <img src={m.metadata.image} onClick={() => setLightboxImg(m.metadata.image)} className="w-48 rounded-xl shadow-sm mb-2 cursor-pointer hover:opacity-90 transition-opacity border" alt="Bot Output"/>}
+                    {m.text && <div className={`max-w-[85%] px-3.5 py-2.5 rounded-2xl text-[13px] font-medium leading-relaxed shadow-sm break-words ${m.from === 'user' ? 'bg-[#714B67] text-white rounded-br-sm' : 'bg-white border border-slate-200/60 text-slate-700 rounded-bl-sm'}`}>{renderBubbleText(m.text)}</div>}
+                    
+                    {m.metadata?.buttons && m.metadata.buttons.length > 0 && (
+                      <div className="flex flex-col gap-1.5 w-full max-w-[85%] mt-1.5">
+                        {m.metadata.buttons.map((b, idx) => (
+                          <button key={idx} disabled={viewMode === 'readonly' || waitingType === 'handoff_lock'} onClick={() => handleButtonAction(b)} className="w-full text-center px-4 py-2 bg-white border border-rose-200 text-[#714B67] disabled:opacity-50 text-xs font-bold rounded-xl shadow-sm">{b.label||'Link'}</button>
+                        ))}
+                      </div>
+                    )}
+
+                    {m.metadata?.gallery && (
+                      <div className="flex gap-3 overflow-x-auto w-[300px] py-2 snap-x scrollbar-thin">
+                        {m.metadata.gallery.map((card, idx) => (
+                          <div key={idx} className="min-w-[200px] bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm shrink-0 snap-center flex flex-col justify-between">
+                            <div>
+                              {card.imageBase64 && <img src={card.imageBase64} onClick={() => setLightboxImg(card.imageBase64)} className="w-full h-28 object-cover cursor-pointer hover:opacity-90 transition-opacity border-b" alt="Gallery Card Media Asset"/>}
+                              <div className="p-3">
+                                <h4 className="text-sm font-black text-slate-800 truncate">{card.heading}</h4>
+                                <p className="text-xs text-slate-500 mt-1 mb-3 line-clamp-2 leading-normal">{card.subtitle}</p>
+                              </div>
+                            </div>
+                            {card.buttonLabel && (
+                              <div className="p-3 pt-0">
+                                <button disabled={viewMode === 'readonly' || waitingType === 'handoff_lock'} onClick={() => handleButtonAction(card)} className="w-full py-1.5 bg-slate-50 border hover:bg-slate-100 text-slate-700 text-[11px] font-black rounded-lg transition-colors disabled:opacity-50">{card.buttonLabel}</button>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              
+              {isTyping && (
+                <div className="flex justify-start my-1">
+                  <div className="bg-white border border-slate-200/60 px-3.5 py-3 rounded-2xl rounded-bl-sm flex items-center gap-1 shadow-sm">
+                    <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" />
+                    <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                    <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                  </div>
+                </div>
+              )}
+
+              {waitingType === 'agent' && viewMode !== 'readonly' && (
+                <div className="flex flex-col items-center gap-2 mt-4">
+                  <div className="flex items-center gap-2 text-[#714B67] bg-rose-50 px-4 py-2.5 rounded-xl border border-rose-200"><Clock size={14} className="animate-spin-slow"/><span className="text-xs font-bold font-mono">{agentTimer}s LIVE</span></div>
+                  <button onClick={endAgentCall} className="text-[10px] font-bold text-slate-400 border px-3 py-1.5 rounded-lg">Disconnect</button>
+                </div>
+              )}
+
+              {isEnded && (
+                <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4 text-center my-4">
+                  {!hasSubmittedFeedback ? (
+                    <div className="w-full text-center space-y-3 animate-fade-in">
+                      <h3 className="text-sm font-black text-slate-800">Rate this conversation</h3>
+                      <p className="text-xs text-slate-500 font-medium px-2">
+                        How would you rate your experience with this simulator session?
+                      </p>
+                      <div className="flex justify-center items-center gap-2 py-2">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            onClick={() => handleFeedbackSubmit(star)}
+                            onMouseEnter={() => setHoverRating(star)}
+                            onMouseLeave={() => setHoverRating(0)}
+                            className="text-amber-405 hover:text-amber-500 hover:scale-110 transition-all cursor-pointer"
+                            title={`Rate ${star} star${star > 1 ? 's' : ''}`}
+                          >
+                            <Star
+                              size={28}
+                              fill={(hoverRating || feedbackRating) >= star ? "currentColor" : "none"}
+                              strokeWidth={2}
+                              className="stroke-current"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        onClick={() => setHasSubmittedFeedback(true)}
+                        className="text-xs text-slate-400 hover:text-slate-600 underline font-semibold mt-1 cursor-pointer"
+                      >
+                        Skip Feedback
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-4 animate-fade-in">
+                      {feedbackRating && (
+                        <div className="flex flex-col items-center justify-center gap-1.5 py-1 text-emerald-600">
+                          <div className="w-7 h-7 bg-emerald-50 border border-emerald-200 rounded-full flex items-center justify-center">
+                            <Check size={16} strokeWidth={2.5} />
+                          </div>
+                          <span className="text-xs font-black tracking-wide">Thank you for your feedback!</span>
+                        </div>
+                      )}
+                      
+                      {!extractionDone ? (
+                        <div className="w-full space-y-4 text-center pt-2 border-t border-slate-100">
+                          <div className="mx-auto w-12 h-12 bg-rose-50 border border-rose-100 rounded-xl flex items-center justify-center text-[#714B67] mb-2">
+                            <Mail size={24} />
+                          </div>
+                          <h3 className="text-sm font-black text-slate-800">Email Chat Transcript</h3>
+                          <p className="text-xs text-slate-500 font-medium px-2">
+                            Enter your email to receive a complete transcript of this session.
+                          </p>
+                          {!extractionLoading ? (
+                            <form onSubmit={handleExtractionSubmit} className="space-y-4">
+                              <div className="flex items-center gap-2 border border-slate-200 rounded-xl px-3 py-2 bg-slate-50">
+                                <input
+                                  type="email"
+                                  required
+                                  placeholder="Enter your email address..."
+                                  value={extractionEmail}
+                                  onChange={(e) => setExtractionEmail(e.target.value)}
+                                  className="flex-1 bg-transparent text-xs outline-none text-slate-700 font-medium"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={!extractionEmail.trim()}
+                                  className="text-[#714B67] hover:text-rose-600 font-bold text-xs px-2 py-1 transition-colors disabled:opacity-50 cursor-pointer"
+                                >
+                                  Send
+                                </button>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  startEngine(isVoiceCall);
+                                }}
+                                className="text-xs text-slate-400 hover:text-slate-600 underline font-semibold block mx-auto cursor-pointer"
+                              >
+                                Start New Chat
+                              </button>
+                            </form>
+                          ) : (
+                            <div className="flex flex-col items-center justify-center gap-3 py-6">
+                              <div className="w-10 h-10 border-4 border-[#714B67] border-t-transparent rounded-full animate-spin"></div>
+                              <span className="text-xs text-slate-500 font-bold">Sending chat log...</span>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center gap-3 py-4 text-emerald-600">
+                          <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto text-emerald-600">
+                            <Check size={36} strokeWidth={2.5} />
+                          </div>
+                          <h3 className="text-base font-black text-emerald-700">All Done!</h3>
+                          <span className="text-xs text-slate-500 font-medium">
+                            The chat log has been sent to <strong>{extractionEmail}</strong>.
+                          </span>
+                          <button
+                            onClick={() => {
+                              startEngine(isVoiceCall);
+                            }}
+                            className="mt-4 px-6 py-2 bg-[#714B67] text-white text-xs font-bold rounded-xl shadow-md hover:bg-rose-600 transition-colors cursor-pointer"
+                          >
+                            Start New Chat
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div ref={chatEndRef}/>
+            </div>
+          )}
+
+          {viewMode === 'chat' && !isEnded && (
+            <div className="px-3 py-3 border-t border-slate-200 bg-white shrink-0">
+              {waitingType === 'voicemail_recording' ? (
+                <div className="flex flex-col items-center gap-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-3 bg-red-500 rounded-full animate-pulse"></span>
+                    <span className="text-xs font-bold text-red-600 uppercase tracking-wider">Recording Voicemail...</span>
+                  </div>
+                  <button
+                    onClick={handleStopVoicemail}
+                    className="px-6 py-2.5 bg-red-500 hover:bg-red-600 text-white text-xs font-black rounded-xl shadow-md transition-colors cursor-pointer flex items-center gap-2"
+                  >
+                    <span className="w-3 h-3 bg-white rounded-sm"></span>
+                    Stop Voicemail
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  {isVoiceCall && (
+                    <>
+                      <button
+                        onClick={handleToggleManualMicButton}
+                        disabled={!waitingType || waitingType === 'agent' || waitingType === 'handoff_lock' || audio.isSpeaking}
+                        className={`w-11 h-11 rounded-xl flex items-center justify-center border transition-all ${
+                          audio.isListening && !isMuted
+                            ? 'bg-rose-500 text-white animate-pulse border-rose-500 shadow-lg shadow-rose-200'
+                            : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                        } disabled:opacity-40`}
+                        title={waitingType === 'handoff_lock' ? "Connecting..." : isVoiceCall ? (isMuted ? "Unmute Mic" : "Mute Mic") : "Speak response"}
+                      >
+                        {audio.isListening && !isMuted ? <Mic size={16} /> : <MicOff size={16} className="opacity-60" />}
+                      </button>
+
+                      <button
+                        onClick={() => setSpeakerOn(prev => !prev)}
+                        disabled={!waitingType || waitingType === 'agent' || waitingType === 'handoff_lock' || audio.isSpeaking}
+                        className={`w-11 h-11 rounded-xl flex items-center justify-center border transition-all ${
+                          speakerOn
+                            ? 'bg-indigo-500 text-white border-indigo-500 shadow-lg shadow-indigo-200'
+                            : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                        } disabled:opacity-40`}
+                        title={speakerOn ? "Mute Speaker" : "Unmute Speaker"}
+                      >
+                        {speakerOn ? <Volume2 size={16} /> : <VolumeX size={16} className="opacity-60" />}
+                      </button>
+                    </>
+                  )}
+
+                  <input 
+                    type={waitingType === 'voicemail_email_input' ? 'email' : isDateTimeInput || (waitingType === 'user_input' && validationData?.type === 'datetime') ? 'datetime-local' : (isDateInput || (waitingType === 'user_input' && validationData?.type === 'date') ? 'date' : (isTimeInput || (waitingType === 'user_input' && validationData?.type === 'time') ? 'time' : 'text'))}
+                    min={isDateTimeInput || (waitingType === 'user_input' && validationData?.type === 'datetime') ? (() => {
+                      const d = new Date();
+                      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                    })() : ((isDateInput || (waitingType === 'user_input' && validationData?.type === 'date')) && dateLockPast) ? (() => {
+                      const d = new Date();
+                      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                    })() : (isTimeInput || (waitingType === 'user_input' && validationData?.type === 'time')) ? timeMin : undefined}
+                    max={(isTimeInput || (waitingType === 'user_input' && validationData?.type === 'time')) ? timeMax : undefined}
+                    className="flex-1 text-[13px] bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:border-[#714B67] disabled:opacity-50 text-slate-700 font-bold" 
+                    placeholder={
+                      waitingType === 'handoff_lock'
+                        ? "Connecting to live support agent..."
+                        : waitingType === 'voicemail_decision'
+                          ? "Type 'Leave Voicemail' or 'Continue waiting'..."
+                          : waitingType === 'voicemail_email_input'
+                            ? "Enter your email address..."
+                            : waitingType === 'live_chat_passthrough'
+                              ? "Connected to live support..."
+                              : audio.isListening 
+                                ? "Listening closely..." 
+                                : "Type response..."
+                    } 
+                    value={input} 
+                    onChange={e => setInput(e.target.value)} 
+                    onKeyDown={e => e.key === 'Enter' && handleSend()} 
+                    disabled={!waitingType || waitingType === 'agent' || waitingType === 'handoff_lock' || audio.isSpeaking} 
+                  />
+                  <button onClick={handleSend} disabled={!waitingType || waitingType === 'agent' || waitingType === 'handoff_lock' || !input.trim() || audio.isSpeaking} className="w-11 h-11 rounded-xl bg-[#714B67] flex items-center justify-center text-white disabled:opacity-40"><Send size={15}/></button>
+                </div>
+              )}
+            </div>
+          )}
+          
+          {viewMode === 'readonly' && (
+             <div className="px-3 py-3 border-t border-slate-200 bg-slate-100 shrink-0 text-center">
+                <p className="text-[10px] font-black tracking-widest text-slate-400 uppercase">Archive Mode Active</p>
+             </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}

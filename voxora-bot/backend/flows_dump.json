@@ -1,0 +1,339 @@
+[
+  {
+    "id": "b53c407f-b327-4721-be5e-e0a009ba6ec5",
+    "groupId": "aa1d5e90-b7dd-407b-ad0b-a32ac5de2675",
+    "name": "Untitled Flow",
+    "steps": [],
+    "isEntryPoint": false,
+    "sortOrder": 0,
+    "createdAt": "2026-06-05T05:29:23.400Z",
+    "updatedAt": "2026-06-05T05:29:23.400Z"
+  },
+  {
+    "id": "23b7d83e-d260-4a1b-893d-42d2d46386b4",
+    "groupId": "20189b7c-fc53-4db3-b0a2-f723642d2b15",
+    "name": "Untitled Flow",
+    "steps": [],
+    "isEntryPoint": false,
+    "sortOrder": 0,
+    "createdAt": "2026-06-05T05:29:23.427Z",
+    "updatedAt": "2026-06-05T05:29:23.427Z"
+  },
+  {
+    "id": "12ff4935-6e43-472f-a9db-e14664c68270",
+    "groupId": "aa1d5e90-b7dd-407b-ad0b-a32ac5de2675",
+    "name": "Welcome Intent",
+    "steps": [
+      {
+        "id": "step_1780637363422",
+        "data": {
+          "text": "Hi, I am a chatbot how can I help you today?",
+          "buttons": []
+        },
+        "type": "text"
+      }
+    ],
+    "isEntryPoint": false,
+    "sortOrder": 1,
+    "createdAt": "2026-06-05T05:29:23.419Z",
+    "updatedAt": "2026-06-05T05:29:23.431Z"
+  },
+  {
+    "id": "1c81c6df-eab8-45a4-8e66-328879382f42",
+    "groupId": "20189b7c-fc53-4db3-b0a2-f723642d2b15",
+    "name": "Welcome Intent",
+    "steps": [
+      {
+        "id": "step_1780637363456",
+        "data": {
+          "text": "Hi, I am a chatbot how can I help you today?",
+          "buttons": []
+        },
+        "type": "text"
+      }
+    ],
+    "isEntryPoint": false,
+    "sortOrder": 1,
+    "createdAt": "2026-06-05T05:29:23.446Z",
+    "updatedAt": "2026-06-05T05:29:23.464Z"
+  },
+  {
+    "id": "02d2fc61-1961-405c-83db-b8eb8026a331",
+    "groupId": "255cbcd6-90fc-4adc-bd92-6ecc884405cc",
+    "name": "Cancel_order_flow",
+    "steps": [
+      {
+        "id": "step_1780640580487",
+        "data": {
+          "question": "please provide you order number",
+          "validation": "number",
+          "errorMessages": [
+            "Invalid input, please try again.",
+            "",
+            ""
+          ],
+          "customRegexName": "",
+          "saveToAttribute": "order_number"
+        },
+        "type": "user_input"
+      },
+      {
+        "id": "step_1780641198339",
+        "data": {
+          "text": "ok , we will check and reply sortly",
+          "buttons": []
+        },
+        "type": "text"
+      }
+    ],
+    "isEntryPoint": false,
+    "sortOrder": 2,
+    "createdAt": "2026-06-05T06:18:17.691Z",
+    "updatedAt": "2026-06-10T06:24:32.218Z"
+  },
+  {
+    "id": "5120f9e1-e3c6-4bb5-ac86-ee9a22003c53",
+    "groupId": "7748d43d-2358-4739-9572-ec662f1fef5c",
+    "name": "llm prompt",
+    "steps": [
+      {
+        "id": "step_1780644321532",
+        "data": {
+          "question": "ask what code you want",
+          "validation": "text",
+          "errorMessages": [
+            "Invalid input, please try again.",
+            "",
+            ""
+          ],
+          "customRegexName": "",
+          "saveToAttribute": "temp"
+        },
+        "type": "user_input"
+      },
+      {
+        "id": "step_1780644281990",
+        "data": {
+          "model": "llama3.2:3b",
+          "prompt": "help user write code for {{user_input}} ",
+          "maxTokens": 1,
+          "temperature": 0.7,
+          "saveVariable": "",
+          "promptTemplateId": "1411083c-73c1-4773-bd9b-4d7c8ec5e674"
+        },
+        "type": "llm_prompt"
+      }
+    ],
+    "isEntryPoint": false,
+    "sortOrder": 1,
+    "createdAt": "2026-06-05T07:24:31.936Z",
+    "updatedAt": "2026-06-10T13:02:22.582Z"
+  },
+  {
+    "id": "a3e384bd-3dde-4b75-9394-6fb789cc959d",
+    "groupId": "255cbcd6-90fc-4adc-bd92-6ecc884405cc",
+    "name": "Make_order_flow",
+    "steps": [
+      {
+        "id": "step_1780640434148",
+        "data": {
+          "text": "Order flow ",
+          "buttons": []
+        },
+        "type": "text"
+      },
+      {
+        "id": "step_1780640449918",
+        "data": {
+          "question": "What would you like to order",
+          "validation": "text",
+          "errorMessages": [
+            "Invalid input, please try again.",
+            "",
+            ""
+          ],
+          "customRegexName": "",
+          "saveToAttribute": "user_order_input"
+        },
+        "type": "user_input"
+      },
+      {
+        "id": "step_1780640478854",
+        "data": {
+          "text": "surely , we will prepare {{user_order_input}} and serve you sortly",
+          "buttons": []
+        },
+        "type": "text"
+      },
+      {
+        "id": "step_1781076878865",
+        "data": {
+          "question": "Do you need help with anything else",
+          "validation": "",
+          "errorMessages": [
+            "Invalid input, please try again.",
+            "",
+            ""
+          ],
+          "customRegexName": "",
+          "saveToAttribute": "temp"
+        },
+        "type": "user_input"
+      },
+      {
+        "id": "step_1781072958241",
+        "data": {
+          "agentId": "",
+          "agentName": "agent_transition",
+          "saveVariable": ""
+        },
+        "type": "agent"
+      }
+    ],
+    "isEntryPoint": false,
+    "sortOrder": 1,
+    "createdAt": "2026-06-05T06:17:54.585Z",
+    "updatedAt": "2026-06-10T07:36:50.472Z"
+  },
+  {
+    "id": "b7afe10a-f727-45fb-85f0-3b6bc5d50277",
+    "groupId": "255cbcd6-90fc-4adc-bd92-6ecc884405cc",
+    "name": "Book_table_flow",
+    "steps": [
+      {
+        "id": "step_1780637389441",
+        "data": {
+          "text": "booking table ",
+          "buttons": []
+        },
+        "type": "text"
+      },
+      {
+        "id": "step_1780640369444",
+        "data": {
+          "replies": [
+            {
+              "label": "2"
+            },
+            {
+              "label": "4"
+            },
+            {
+              "label": "6"
+            }
+          ],
+          "question": "for how many person you want to book table",
+          "saveToVariable": "temp"
+        },
+        "type": "quick_reply"
+      },
+      {
+        "id": "step_1780641408876",
+        "data": {
+          "text": "ok table booked for {{temp}}",
+          "buttons": []
+        },
+        "type": "text"
+      },
+      {
+        "id": "step_1781074050914",
+        "data": {
+          "agentId": "",
+          "agentName": "agent_transition",
+          "saveVariable": ""
+        },
+        "type": "agent"
+      }
+    ],
+    "isEntryPoint": false,
+    "sortOrder": 1,
+    "createdAt": "2026-06-05T05:29:49.438Z",
+    "updatedAt": "2026-06-10T07:58:52.762Z"
+  },
+  {
+    "id": "c4bff214-5330-4147-92bb-344aa8cbc065",
+    "groupId": "255cbcd6-90fc-4adc-bd92-6ecc884405cc",
+    "name": "New Flow Route",
+    "steps": [
+      {
+        "id": "step_1781087208661",
+        "data": {
+          "question": "what do you want",
+          "validation": "text",
+          "errorMessages": [
+            "Invalid input, please try again.",
+            "",
+            ""
+          ],
+          "customRegexName": "",
+          "saveToAttribute": "temp1"
+        },
+        "type": "user_input"
+      },
+      {
+        "id": "step_1781087149840",
+        "data": {
+          "agentId": "",
+          "agentName": "agent_transition",
+          "saveVariable": ""
+        },
+        "type": "agent"
+      },
+      {
+        "id": "step_1781093424994",
+        "data": {
+          "code": "variables.test = \"Hello World\";",
+          "snippetId": "f2abd130-9bc3-4ec9-98c4-fe96551ea6a3"
+        },
+        "type": "snippet"
+      }
+    ],
+    "isEntryPoint": false,
+    "sortOrder": 3,
+    "createdAt": "2026-06-10T06:48:17.161Z",
+    "updatedAt": "2026-06-10T12:10:34.045Z"
+  },
+  {
+    "id": "430ef7d0-fc85-449e-a833-5161f74c56eb",
+    "groupId": "7748d43d-2358-4739-9572-ec662f1fef5c",
+    "name": "Welcome Intent",
+    "steps": [
+      {
+        "id": "step_1780637389440",
+        "data": {
+          "text": "Welcome to our chatbot..",
+          "buttons": []
+        },
+        "type": "text"
+      },
+      {
+        "id": "step_1780640197670",
+        "data": {
+          "text": "how can we help you ",
+          "buttons": [
+            {
+              "type": "flow",
+              "label": "Book Table",
+              "target": "Book_table_flow"
+            },
+            {
+              "type": "flow",
+              "label": "Make order",
+              "target": "Make_order_flow"
+            },
+            {
+              "type": "flow",
+              "label": "Cancel order",
+              "target": "Cancel_order_flow"
+            }
+          ]
+        },
+        "type": "text"
+      }
+    ],
+    "isEntryPoint": false,
+    "sortOrder": 1,
+    "createdAt": "2026-06-05T05:29:49.437Z",
+    "updatedAt": "2026-06-10T09:17:20.011Z"
+  }
+]

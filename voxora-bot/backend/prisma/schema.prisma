@@ -1,0 +1,648 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id               String        @id @default(uuid()) @db.Uuid
+  email            String        @unique @db.VarChar(255)
+  passwordHash     String        @map("password_hash") @db.VarChar(255)
+  firstName        String        @map("first_name") @db.VarChar(100)
+  lastName         String?       @map("last_name") @db.VarChar(100)
+  businessName     String?       @map("business_name") @db.VarChar(255)
+  mobileNumber     String?       @map("mobile_number") @db.VarChar(20)
+  category         String?       @db.VarChar(100)
+  gstNumber        String?       @map("gst_number") @db.VarChar(20)
+  websiteUrl       String?       @map("website_url") @db.VarChar(500)
+  country          String        @default("India") @db.VarChar(100)
+  is2faEnabled     Boolean       @default(true) @map("is_2fa_enabled")
+  twoFactorSecret  String?       @map("two_factor_secret") @db.VarChar(255)
+  otp              String?       @db.VarChar(10)
+  otpExpiresAt     DateTime?     @map("otp_expires_at") @db.Timestamptz
+  lastLoginAt      DateTime?     @map("last_login_at") @db.Timestamptz
+
+  approvedByAdmin  Boolean       @default(false) @map("approved_by_admin")
+  currentSessionId String?       @map("current_session_id") @db.VarChar(255)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  workspaces       Workspace[]
+  agents           Agent[]
+  assignedSessions ChatSession[]
+  apiKeys          ApiKey[]
+  managedModels    ManagedModel[]
+  personas         Persona[]
+  templates        MarketingTemplate[]
+  campaigns        MarketingCampaign[]
+  marketingContacts MarketingContact[]
+
+  isSubscribed         Boolean   @default(false) @map("is_subscribed")
+  planType             String?   @map("plan_type") @db.VarChar(50)
+  billingCycle         String?   @map("billing_cycle") @db.VarChar(50)
+  role                 String    @default("USER") @db.VarChar(50)
+  paymentId            String?   @map("payment_id") @db.VarChar(255)
+  subscriptionStartsAt DateTime? @map("subscription_starts_at") @db.Timestamptz
+  subscriptionEndsAt   DateTime? @map("subscription_ends_at") @db.Timestamptz
+  walletBalance        Float     @default(0.0) @map("wallet_balance")
+  customChatSessionRate        Float?    @map("custom_chat_session_rate")
+  customVoiceCallRatePerMinute Float?    @map("custom_voice_call_rate_per_minute")
+  whatsappConfig       UserWhatsappConfig?
+  walletTransactions   WalletTransaction[]
+
+  @@map("users")
+}
+
+model Workspace {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @db.VarChar(255)
+  planType  String   @default("free") @map("plan_type") @db.VarChar(50)
+  timezone  String   @default("UTC") @db.VarChar(100)
+  ownerId   String?  @map("owner_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  owner     User?    @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  agents    Agent[]
+
+  @@map("workspaces")
+}
+
+model Agent {
+  id              String           @id @default(uuid()) @db.Uuid
+  workspaceId     String           @map("workspace_id") @db.Uuid
+  createdById     String?          @map("created_by") @db.Uuid
+  name            String           @db.VarChar(255)
+  framework       String           @default("agenticflow") @db.VarChar(50)
+  status          String           @default("draft") @db.VarChar(50)
+  useCase         String?          @map("use_case") @db.VarChar(100)
+  allowedDomains  String[]         @default([]) @map("allowed_domains")
+  aiPipeline      Json             @default("[]") @map("ai_pipeline")
+  aiConfidence    Int              @default(60) @map("ai_confidence")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  workspace       Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy       User?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  flows           AgentFlow[]
+  variables       AgentVariable[]
+  fixedFlowGroups FixedFlowGroup[]
+  snippets        AgentSnippet[]
+  chatSessions    ChatSession[]
+  pools           AgentPool[]
+  agentMAgents    AgentMAgent[]
+  knowledge       AgentKnowledge[]
+  promptTemplates AgentPromptTemplate[]
+  intents         AgentIntent[]
+  intentGroups    AgentIntentGroup[]
+  entities        AgentEntity[]
+  voiceModel      String?  @map("voice_model") @db.VarChar(100)
+  sttModel        String?  @map("stt_model") @db.VarChar(100)
+  voiceRate       Float    @default(1.0) @map("voice_rate")
+  voicePitch      Float    @default(1.0) @map("voice_pitch")
+  voiceLang       String   @default("en-US") @map("voice_lang") @db.VarChar(50)
+  missedCallTimeout Int      @default(20) @map("missed_call_timeout")
+  scrapeLogs      ScrapeLog[]
+  voicemailTimeout  Int      @default(15) @map("voicemail_timeout")
+  whatsappConfigs   UserWhatsappConfig[]
+
+  @@map("agents")
+}
+
+model AgentVariable {
+  id        String   @id @default(uuid()) @db.Uuid
+  agentId   String   @map("agent_id") @db.Uuid
+  name      String   @db.VarChar(100)
+  type      String   @default("string") @db.VarChar(50)
+  value     Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, name])
+  @@map("agent_variables")
+}
+
+model AgentFlow {
+  id          String    @id @default(uuid()) @db.Uuid
+  agentId     String    @map("agent_id") @db.Uuid
+  variantName String    @default("Default") @map("variant_name") @db.VarChar(100)
+  nodes       Json      @default("[]")
+  edges       Json      @default("[]")
+  version     Int       @default(1)
+  publishedAt DateTime? @map("published_at") @db.Timestamptz
+  agent       Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@map("agent_flows")
+}
+
+model AgentPool {
+  id          String            @id @default(uuid()) @db.Uuid
+  agentId     String            @map("agent_id") @db.Uuid
+  name        String            @db.VarChar(100)
+  description String?           @db.Text
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  agent       Agent             @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  sessions    ChatSession[]
+  staffAccess StaffPoolAccess[]
+
+  @@unique([agentId, name])
+  @@map("agent_pools")
+}
+
+model FixedFlowGroup {
+  id        String          @id @default(uuid()) @db.Uuid
+  agentId   String          @map("agent_id") @db.Uuid
+  name      String          @db.VarChar(255)
+  sortOrder Int             @default(0) @map("sort_order")
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+  agent     Agent           @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  flows     FixedFlowFlow[]
+
+  @@map("fixedflow_groups")
+}
+
+model FixedFlowFlow {
+  id           String         @id @default(uuid()) @db.Uuid
+  groupId      String         @map("group_id") @db.Uuid
+  name         String         @db.VarChar(255)
+  steps        Json           @default("[]")
+  isEntryPoint Boolean        @default(false) @map("is_entry_point")
+  sortOrder    Int            @default(0) @map("sort_order")
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+  group        FixedFlowGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@map("fixedflow_flows")
+}
+
+model ChatSession {
+  id                String        @id @default(uuid()) @db.Uuid
+  agentId           String        @map("agent_id") @db.Uuid
+  channel           String        @db.VarChar(50)
+  userIdentifier    String?       @map("user_identifier") @db.VarChar(255)
+  status            String        @default("active_bot") @db.VarChar(50)
+  currentPoolId     String?       @map("current_pool_id") @db.Uuid
+  assignedUserId    String?       @map("assigned_user_id") @db.Uuid
+  currentNodeId     String?       @map("current_node_id") @db.VarChar(100)
+  startedAt         DateTime      @default(now()) @map("started_at") @db.Timestamptz
+  endedAt           DateTime?     @map("ended_at") @db.Timestamptz
+  variablesSnapshot Json?         @map("variables_snapshot")
+  feedbackScore     Int?          @map("feedback_score") @db.SmallInt
+  isExtracted       Boolean       @default(false) @map("is_extracted")
+  extractedEmail    String?       @map("extracted_email") @db.VarChar(255)
+  recordingUrl      String?       @map("recording_url") @db.VarChar(512)
+  recordingDuration Int?          @map("recording_duration") @db.Integer
+  agent             Agent         @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  currentPool       AgentPool?    @relation(fields: [currentPoolId], references: [id], onDelete: SetNull)
+  assignedUser      User?         @relation(fields: [assignedUserId], references: [id], onDelete: SetNull)
+  assignedStaffId   String?       @map("assigned_staff_id") @db.Uuid
+  assignedStaff     LiveChatStaff? @relation(fields: [assignedStaffId], references: [id], onDelete: SetNull)
+  messages          ChatMessage[]
+
+  @@map("chat_sessions")
+}
+
+model ChatMessage {
+  id        String      @id @default(uuid()) @db.Uuid
+  sessionId String      @map("session_id") @db.Uuid
+  role      String      @db.VarChar(20) // 💡 Added "String" back here
+  content   String      @db.Text
+  sentAt    DateTime    @default(now()) @map("sent_at") @db.Timestamptz
+  nodeId    String?     @map("node_id") @db.VarChar(100)
+  session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("chat_messages")
+}
+
+model AgentSnippet {
+  id          String   @id @default(uuid()) @db.Uuid
+  agentId     String   @map("agent_id") @db.Uuid
+  name        String   @db.VarChar(100)
+  code        String   @db.Text
+  description String?  @db.Text
+  testCases   Json?    @default("[]")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  agent       Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, name])
+  @@map("agent_snippets")
+}
+
+model AgentKnowledge {
+  id        String   @id @default(uuid()) @db.Uuid
+  agentId   String   @map("agent_id") @db.Uuid
+  name      String   @db.VarChar(255)
+  type      String   @db.VarChar(100)
+  size      String   @db.VarChar(50)
+  status    String   @default("Active") @db.VarChar(50)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@map("agent_knowledge")
+}
+
+model AgentMAgent {
+  id              String   @id @default(uuid()) @db.Uuid
+  agentId         String   @map("agent_id") @db.Uuid
+  name            String   @db.VarChar(100)
+  prompt          String   @db.Text
+  tools           Json     @default("[]")
+  model           String   @default("llama-3.3-70b-versatile") @db.VarChar(100)
+  temperature     Float    @default(0.7)
+  maxTokens       Int      @default(200) @map("max_tokens")
+  topP            Float    @default(0.9) @map("top_p")
+  frequencyPenalty Float  @default(0) @map("frequency_penalty")
+  presencePenalty Float   @default(0) @map("presence_penalty")
+  stopSequence    String?  @map("stop_sequence") @db.Text
+  transitionTarget String? @map("transition_target") @db.VarChar(100)
+  voiceModel      String?  @map("voice_model") @db.VarChar(100)
+  sttModel        String?  @map("stt_model") @db.VarChar(100)
+  voiceRate       Float    @default(1.0) @map("voice_rate")
+  voicePitch      Float    @default(1.0) @map("voice_pitch")
+  voiceLang       String   @default("en-US") @map("voice_lang") @db.VarChar(50)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@map("agent_m_agents")
+}
+
+model AgentPromptTemplate {
+  id                      String   @id @default(uuid()) @db.Uuid
+  agentId                 String   @map("agent_id") @db.Uuid
+  name                    String   @db.VarChar(100)
+  category                String   @default("Custom") @db.VarChar(100)
+  postProcessingSnippetId String?  @map("post_processing_snippet_id") @db.Uuid
+  prompt                  String   @db.Text
+  
+  model                   String   @default("llama-3.3-70b-versatile") @db.VarChar(100)
+  temperature             Float    @default(0.7)
+  maxTokens               Int      @default(200) @map("max_tokens")
+  topP                    Float    @default(0.9) @map("top_p")
+  frequencyPenalty        Float    @default(0) @map("frequency_penalty")
+  presencePenalty         Float    @default(0) @map("presence_penalty")
+  stopSequence            String?  @map("stop_sequence") @db.Text
+
+  tokensUsed              Int      @default(0) @map("tokens_used")
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  agent                   Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, name])
+  @@map("agent_prompt_templates")
+}
+
+model AgentIntent {
+  id              String   @id @default(uuid()) @db.Uuid
+  agentId         String   @map("agent_id") @db.Uuid
+  name            String   @db.VarChar(100)
+  query           String   @db.Text
+  variations      Json     @default("[]")
+  useUserInput    Boolean  @default(false) @map("use_user_input")
+  replyType       String   @default("TEXT") @map("reply_type") @db.VarChar(50)
+  replyText       String?  @map("reply_text") @db.Text
+  replyFlowName   String?  @map("reply_flow_name") @db.VarChar(100)
+  replyDialog     Json?    @map("reply_dialog")
+  slots           Json     @default("[]")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  agent           Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, name])
+  @@map("agent_intents")
+}
+
+model AgentIntentGroup {
+  id              String   @id @default(uuid()) @db.Uuid
+  agentId         String   @map("agent_id") @db.Uuid
+  name            String   @db.VarChar(100)
+  intentIds       Json     @default("[]") @map("intent_ids")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  agent           Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, name])
+  @@map("agent_intent_groups")
+}
+
+model AgentEntity {
+  id              String   @id @default(uuid()) @db.Uuid
+  agentId         String   @map("agent_id") @db.Uuid
+  name            String   @db.VarChar(100)
+  rows            Json     @default("[]")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  agent           Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, name])
+  @@map("agent_entities")
+}
+
+model ApiKey {
+  id            String         @id @default(uuid()) @db.Uuid
+  name          String         @db.VarChar(255)
+  provider      String         @db.VarChar(100)
+  category      String         @default("chat") @db.VarChar(50)
+  value         String         @db.Text
+  userId        String         @map("user_id") @db.Uuid
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  managedModels ManagedModel[]
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("api_keys")
+}
+
+model ManagedModel {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @db.VarChar(255)
+  provider  String   @db.VarChar(100)
+  modelId   String   @map("model_id") @db.VarChar(255)
+  category  String   @default("chat") @db.VarChar(50)
+  apiKeyId  String?  @map("api_key_id") @db.Uuid
+  apiKey    ApiKey?  @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status    String   @default("active") @db.VarChar(50)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("managed_models")
+}
+
+// ─────────────────────────────────────────
+// LiveChat Staff CRM Models
+// ─────────────────────────────────────────
+
+model LiveChatStaff {
+  id           String            @id @default(uuid()) @db.Uuid
+  username     String            @unique @db.VarChar(100)
+  email        String            @unique @db.VarChar(255)
+  passwordHash String            @map("password_hash") @db.VarChar(255)
+  displayName  String?           @map("display_name") @db.VarChar(255)
+  isActive     Boolean           @default(true) @map("is_active")
+  role         String            @default("staff") @db.VarChar(50)
+  voiceModel   String?           @map("voice_model") @db.VarChar(100)
+  sttModel     String?           @map("stt_model") @db.VarChar(100)
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  poolAccess   StaffPoolAccess[]
+  chatSessions ChatSession[]
+  fcmTokens    StaffFcmToken[]
+
+  @@map("livechat_staff")
+}
+
+model StaffFcmToken {
+  id        String        @id @default(uuid()) @db.Uuid
+  staffId   String        @map("staff_id") @db.Uuid
+  token     String        @unique @db.VarChar(512)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  staff     LiveChatStaff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@map("staff_fcm_tokens")
+}
+
+model StaffPoolAccess {
+  id      String        @id @default(uuid()) @db.Uuid
+  staffId String        @map("staff_id") @db.Uuid
+  poolId  String        @map("pool_id") @db.Uuid
+  staff   LiveChatStaff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  pool    AgentPool     @relation(fields: [poolId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, poolId])
+  @@map("staff_pool_access")
+}
+
+model Persona {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String   @db.VarChar(255)
+  description String?  @db.Text
+  voiceId     String   @db.VarChar(100)
+  voiceSettings Json?   @default("{}")
+  voiceProvider String   @default("elevenlabs") @map("voice_provider") @db.VarChar(50)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("personas")
+}
+
+model MarketingTemplate {
+  id        String              @id @default(uuid()) @db.Uuid
+  name      String              @db.VarChar(255)
+  channel   String              @db.VarChar(50)
+  target    String              @db.VarChar(100)
+  content   String              @db.Text
+  userId    String              @map("user_id") @db.Uuid
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("marketing_templates")
+}
+
+model MarketingCampaign {
+  id           String            @id @default(uuid()) @db.Uuid
+  name         String            @db.VarChar(255)
+  type         String            @db.VarChar(50)
+  templateName String            @map("template_name") @db.VarChar(255)
+  status       String            @default("Draft") @db.VarChar(50)
+  sent         Int               @default(0)
+  userId       String            @map("user_id") @db.Uuid
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetGroup  String?           @map("target_group") @db.VarChar(100)
+  logs         MarketingCampaignLog[]
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("marketing_campaigns")
+}
+
+model MarketingContact {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @db.VarChar(255)
+  phone     String?  @db.VarChar(50)
+  email     String?  @db.VarChar(255)
+  status    String   @default("Synced") @db.VarChar(50)
+  group     String?  @db.VarChar(100)
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("marketing_contacts")
+}
+
+model MarketingCampaignLog {
+  id         String            @id @default(uuid()) @db.Uuid
+  campaignId String            @map("campaign_id") @db.Uuid
+  campaign   MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  recipient  String            @db.VarChar(255)
+  status     String            @db.VarChar(50) // "SUCCESS", "FAILED"
+  error      String?           @db.Text
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("marketing_campaign_logs")
+}
+
+model SuperAdmin {
+  id              String   @id @default(uuid()) @db.Uuid
+  email           String   @unique @db.VarChar(255)
+  passwordHash    String   @map("password_hash") @db.VarChar(255)
+  firstName       String   @map("first_name") @db.VarChar(100)
+  lastName        String?  @map("last_name") @db.VarChar(100)
+  twoFactorSecret String?  @map("two_factor_secret") @db.VarChar(255)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("super_admins")
+}
+
+model LlmLog {
+  id               String   @id @default(uuid()) @db.Uuid
+  agentId          String?  @map("agent_id") @db.Uuid
+  userId           String?  @map("user_id") @db.Uuid
+  provider         String   @db.VarChar(50)
+  model            String   @db.VarChar(100)
+  promptTokens     Int      @map("prompt_tokens") @db.Integer
+  completionTokens Int      @map("completion_tokens") @db.Integer
+  totalTokens      Int      @map("total_tokens") @db.Integer
+  cost             Float    @default(0.0)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("llm_logs")
+}
+
+model VoiceLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  agentId    String?  @map("agent_id") @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  provider   String   @db.VarChar(50)
+  type       String   @db.VarChar(10) // "tts" or "stt"
+  characters Int      @default(0)     // For text-to-speech
+  seconds    Float    @default(0.0)   // For speech-to-text
+  cost       Float    @default(0.0)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("voice_logs")
+}
+
+model ScrapeLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  agentId      String   @map("agent_id") @db.Uuid
+  url          String   @db.Text
+  status       String   @db.VarChar(50) // "Success" or "Failed"
+  errorMessage String?  @map("error_message") @db.Text
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  agent        Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@map("scrape_logs")
+}
+
+model UserWhatsappConfig {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @unique @map("user_id") @db.Uuid
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  whatsappApiKey  String?  @map("whatsapp_api_key") @db.Text
+  whatsappPhoneId String?  @map("whatsapp_phone_id") @db.VarChar(100)
+  verifyToken     String?  @map("verify_token") @db.VarChar(255)
+  activeAgentId   String?  @map("active_agent_id") @db.Uuid
+  activeAgent     Agent?   @relation(fields: [activeAgentId], references: [id], onDelete: SetNull)
+  preferredModel  String?  @default("llama-3.3-70b-versatile") @map("preferred_model") @db.VarChar(100)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+
+  @@map("user_whatsapp_configs")
+}
+
+// ─────────────────────────────────────────
+// Restaurant Operations Models
+// ─────────────────────────────────────────
+
+model Floor {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @db.VarChar(100)
+  level     Int      @default(1)
+  tables    Table[]
+  createdAt DateTime @default(now()) @db.Timestamptz
+
+  @@map("restaurant_floors")
+}
+
+model Table {
+  id         String      @id @default(uuid()) @db.Uuid
+  number     String      @db.VarChar(50)
+  capacity   Int         @default(4)
+  status     TableStatus @default(AVAILABLE)
+  floorId    String      @map("floor_id") @db.Uuid
+  floor      Floor       @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  createdAt  DateTime    @default(now()) @db.Timestamptz
+
+  @@map("restaurant_tables")
+}
+
+enum TableStatus {
+  AVAILABLE
+  OCCUPIED
+  RESERVED
+  MAINTENANCE
+}
+
+model MenuCategory {
+  id        String     @id @default(uuid()) @db.Uuid
+  name      String     @unique @db.VarChar(100)
+  items     MenuItem[]
+  createdAt DateTime   @default(now()) @db.Timestamptz
+
+  @@map("menu_categories")
+}
+
+model MenuItem {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String       @db.VarChar(255)
+  description String?      @db.Text
+  price       Decimal      @db.Decimal(10, 2)
+  isAvailable Boolean      @default(true) @map("is_available")
+  categoryId  String       @map("category_id") @db.Uuid
+  category    MenuCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt   DateTime     @default(now()) @db.Timestamptz
+
+  @@map("menu_items")
+}
+
+model WalletTransaction {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  type         String   @db.VarChar(20) // CREDIT or DEBIT
+  amount       Float
+  balanceAfter Float    @map("balance_after")
+  description  String   @db.VarChar(500)
+  paymentId    String?  @map("payment_id") @db.VarChar(255)
+  sessionId    String?  @map("session_id") @db.VarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("wallet_transactions")
+}
+
+model PlatformSettings {
+  id                         String   @id @default(uuid()) @db.Uuid
+  chatSessionDurationMinutes Int      @default(15) @map("chat_session_duration_minutes")
+  chatSessionRate            Float    @default(2.0) @map("chat_session_rate")
+  voiceCallRatePerMinute     Float    @default(5.0) @map("voice_call_rate_per_minute")
+  lowBalanceThreshold        Float    @default(10.0) @map("low_balance_threshold")
+  geminiApiKey               String?  @map("gemini_api_key") @db.Text
+  sarvamApiKey               String?  @map("sarvam_api_key") @db.Text
+  updatedAt                  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("platform_settings")
+}
+

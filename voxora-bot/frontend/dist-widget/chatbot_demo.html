@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voxora Chatbot Demo</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Phosphor Icons -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+  <style>
+    :root {
+      --plum: #714B67;
+      --blush: #e9c1b7;
+      --fh: 'Outfit', sans-serif;
+      --ff: 'Inter', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: #09060a;
+      font-family: var(--ff);
+      color: #fff;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    /* Container to give it a premium presentation frame */
+    .demo-wrapper {
+      width: 100%;
+      max-width: 440px;
+      position: relative;
+    }
+
+    .demo-wrapper::before {
+      content: '';
+      position: absolute;
+      top: -20px;
+      left: -20px;
+      right: -20px;
+      bottom: -20px;
+      background: radial-gradient(circle, rgba(113,75,103,0.15) 0%, transparent 70%);
+      z-index: -1;
+      pointer-events: none;
+    }
+
+    .tab-mini-chat {
+      width: 100%;
+      background: #0e0a10;
+      border: 1px solid rgba(233,193,183,0.15);
+      border-radius: 16px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      height: 480px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+    }
+
+    .tmc-header {
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: rgba(255,255,255,0.02);
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+
+    .tmc-avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--plum), var(--blush));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+
+    .tmc-info-name {
+      font-family: var(--fh);
+      font-weight: 700;
+      font-size: 14px;
+      color: #fff;
+    }
+
+    .tmc-info-status {
+      font-size: 11px;
+      color: rgba(255,255,255,0.4);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .tmc-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #2ecc71;
+      display: inline-block;
+      animation: dot-blink 2s infinite;
+    }
+
+    @keyframes dot-blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .tmc-body {
+      flex: 1;
+      padding: 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .tmc-body::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .tmc-body::-webkit-scrollbar-thumb {
+      background: rgba(113,75,103,0.3);
+      border-radius: 4px;
+    }
+
+    .tmc-bubble {
+      max-width: 85%;
+      padding: 11px 15px;
+      border-radius: 14px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      animation: bubble-in 0.35s ease-out;
+    }
+
+    @keyframes bubble-in {
+      from { opacity: 0; transform: translateY(8px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .tmc-bubble.bot {
+      background: rgba(255,255,255,0.04);
+      color: #e9c1b7;
+      align-self: flex-start;
+      border-bottom-left-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.03);
+    }
+
+    .tmc-bubble.user {
+      background: var(--plum);
+      color: #fff;
+      align-self: flex-end;
+      border-bottom-right-radius: 4px;
+    }
+
+    .tmc-typing {
+      display: flex;
+      gap: 5px;
+      align-self: flex-start;
+      padding: 12px 18px;
+      background: rgba(255,255,255,0.03);
+      border-radius: 14px;
+    }
+
+    .tmc-typing span {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: rgba(233,193,183,0.5);
+      animation: tmc-bounce 1.4s infinite;
+    }
+
+    .tmc-typing span:nth-child(2) { animation-delay: 0.2s; }
+    .tmc-typing span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes tmc-bounce {
+      0%, 60%, 100% { transform: translateY(0); }
+      30% { transform: translateY(-6px); }
+    }
+
+    .tmc-footer {
+      padding: 14px 20px;
+      border-top: 1px solid rgba(255,255,255,0.05);
+      background: rgba(255,255,255,0.01);
+    }
+
+    .tmc-suggestions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .tmc-pill {
+      background: rgba(233,193,183,0.08);
+      border: 1px solid rgba(233,193,183,0.2);
+      color: #e9c1b7;
+      padding: 8px 14px;
+      border-radius: 30px;
+      font-family: var(--ff);
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.25s;
+    }
+
+    .tmc-pill:hover {
+      background: var(--plum);
+      color: #fff;
+      border-color: var(--plum);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(113,75,103,0.3);
+    }
+
+    .tmc-pill:disabled {
+      opacity: 0.4;
+      pointer-events: none;
+    }
+
+    .tmc-input-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .tmc-input {
+      flex: 1;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 30px;
+      padding: 10px 16px;
+      color: #fff;
+      font-size: 12.5px;
+      font-family: var(--ff);
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .tmc-input:focus {
+      border-color: rgba(233,193,183,0.4);
+    }
+
+    .tmc-send {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: var(--plum);
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 14px;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: transform 0.2s, background-color 0.2s;
+    }
+
+    .tmc-send:hover {
+      background-color: #8c5d80;
+      transform: scale(1.05);
+    }
+
+    .tmc-send:active {
+      transform: scale(0.95);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="demo-wrapper">
+    <div class="tab-mini-chat" id="tmc-widget">
+      <div class="tmc-header">
+        <div class="tmc-avatar">🤖</div>
+        <div>
+          <div class="tmc-info-name">Voxora Agent</div>
+          <div class="tmc-info-status"><span class="tmc-dot"></span> Online — Powered by Groq AI</div>
+        </div>
+      </div>
+      <div class="tmc-body" id="tmc-body">
+        <div class="tmc-bubble bot">Hi! 👋 Welcome to Voxora. I can help you book a table, explore menus, or connect you to a live agent. Try it out!</div>
+      </div>
+      <div class="tmc-footer">
+        <div class="tmc-suggestions" id="tmc-suggestions">
+          <button class="tmc-pill" data-q="book">📅 Book a table</button>
+          <button class="tmc-pill" data-q="menu">🥗 Show menu</button>
+          <button class="tmc-pill" data-q="agent">🙋 Talk to agent</button>
+        </div>
+        <div class="tmc-input-row">
+          <input class="tmc-input" id="tmc-input" type="text" placeholder="Type a message…" />
+          <button class="tmc-send" id="tmc-send" aria-label="Send"><i class="ph-bold ph-paper-plane-tilt"></i></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      var chatBody = document.getElementById('tmc-body');
+      var suggestionsContainer = document.getElementById('tmc-suggestions');
+      var inputField = document.getElementById('tmc-input');
+      var sendButton = document.getElementById('tmc-send');
+
+      var replies = {
+        book: "Perfect! 📅 I have table slots available at 7:00 PM and 7:30 PM. Would you like me to lock in the 7:00 PM slot under your name?",
+        menu: "Yes, we do! 🥗 Our gluten-free items include our Grilled Quinoa Bowl, pan-seared Salmon, and all custom salads. Just specify your allergy preference during booking.",
+        agent: "Certainly! 🙋 Escalating to a live agent... You are being connected to Sarah from Support. Please wait a brief moment."
+      };
+
+      var generalReplies = [
+        "Thanks for reaching out! 🤖 I'm simulated offline, but our live AI agent can be custom-trained to answer any questions about your business in real-time.",
+        "That's a great question! 🚀 Voxora flows let you capture leads, schedule meetings, and answer queries 24/7.",
+        "Understood! Let me know if there's anything specific you'd like to configure for your own bot."
+      ];
+
+      function scrollToBottom() {
+        chatBody.scrollTop = chatBody.scrollHeight;
+      }
+
+      function appendMessage(text, isUser) {
+        var bubble = document.createElement('div');
+        bubble.className = 'tmc-bubble ' + (isUser ? 'user' : 'bot');
+        bubble.textContent = text;
+        chatBody.appendChild(bubble);
+        scrollToBottom();
+      }
+
+      function showTypingIndicator() {
+        var typing = document.createElement('div');
+        typing.className = 'tmc-typing';
+        typing.id = 'tmc-typing-indicator';
+        typing.innerHTML = '<span></span><span></span><span></span>';
+        chatBody.appendChild(typing);
+        scrollToBottom();
+        return typing;
+      }
+
+      function handleResponse(key, customText) {
+        // Disable suggestions and input during typing animation
+        var pills = document.querySelectorAll('.tmc-pill');
+        pills.forEach(function (p) { p.disabled = true; });
+        inputField.disabled = true;
+        sendButton.disabled = true;
+
+        var indicator = showTypingIndicator();
+
+        setTimeout(function () {
+          if (indicator && indicator.parentNode) {
+            indicator.parentNode.removeChild(indicator);
+          }
+
+          var botText = '';
+          if (key && replies[key]) {
+            botText = replies[key];
+          } else {
+            // Get random reply from general list
+            var randomIndex = Math.floor(Math.random() * generalReplies.length);
+            botText = generalReplies[randomIndex];
+          }
+
+          appendMessage(botText, false);
+
+          // Re-enable input and suggestions
+          pills.forEach(function (p) { p.disabled = false; });
+          inputField.disabled = false;
+          sendButton.disabled = false;
+          inputField.focus();
+        }, 1200);
+      }
+
+      function submitMessage() {
+        var text = inputField.value.trim();
+        if (!text) return;
+
+        appendMessage(text, true);
+        inputField.value = '';
+
+        // Match some keywords
+        var lowercase = text.toLowerCase();
+        var matchedKey = null;
+        if (lowercase.includes('book') || lowercase.includes('table')) {
+          matchedKey = 'book';
+        } else if (lowercase.includes('menu') || lowercase.includes('food') || lowercase.includes('eat')) {
+          matchedKey = 'menu';
+        } else if (lowercase.includes('agent') || lowercase.includes('human') || lowercase.includes('talk')) {
+          matchedKey = 'agent';
+        }
+
+        handleResponse(matchedKey);
+      }
+
+      // Hook up suggestion pills
+      suggestionsContainer.addEventListener('click', function (e) {
+        var pill = e.target.closest('.tmc-pill');
+        if (!pill || pill.disabled) return;
+
+        var queryKey = pill.getAttribute('data-q');
+        var queryText = pill.textContent.trim();
+
+        appendMessage(queryText, true);
+        handleResponse(queryKey);
+      });
+
+      // Hook up text input submit
+      sendButton.addEventListener('click', submitMessage);
+      inputField.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          submitMessage();
+        }
+      });
+    });
+  </script>
+</body>
+</html>

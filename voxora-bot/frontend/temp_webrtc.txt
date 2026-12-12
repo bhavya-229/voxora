@@ -1,0 +1,121 @@
+﻿        setP2PCallStatus('connecting');
+        if (peerConnectionRef.current) {
+          peerConnectionRef.current.close();
+        }
+
+        // FIX #1: Use STUN + optional TURN for symmetric-NAT environments
+        const iceServers = [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+          ...(import.meta.env.VITE_TURN_URL ? [{
+            urls:       import.meta.env.VITE_TURN_URL,
+            username:   import.meta.env.VITE_TURN_USERNAME   || '',
+            credential: import.meta.env.VITE_TURN_CREDENTIAL || ''
+          }] : [])
+        ];
+        const pc = new RTCPeerConnection({ iceServers });
+        peerConnectionRef.current = pc;
+
+        pc.onicecandidate = (event) => {
+          if (event.candidate && socketRef.current) {
+            socketRef.current.emit('webrtc_signal', {
+              sessionId: sessionIdRef.current,
+              signal: { candidate: event.candidate }
+            });
+          }
+        };
+
+        // FIX #9: Use onconnectionstatechange for reliable 'connected'/'failed' events.
+        // iceConnectionState='connected' can fire before DTLS handshake completes;
+        // connectionState='connected' is the definitive "call is alive" signal.
+        pc.onconnectionstatechange = () => {
+          console.log('ðŸ“ž [WebRTC] Connection state:', pc.connectionState);
+          if (pc.connectionState === 'connected') {
+            console.log('%cðŸ“ž [WebRTC P2P] Call fully established!', 'color:#10b981;font-weight:bold;');
+            setIsP2PCallActive(true);
+            setP2PCallStatus('connected');
+            injectSystemMessage('Voice call with agent connected.');
+            if (reconnectTimeoutRef.current) {
+              clearTimeout(reconnectTimeoutRef.current);
+              reconnectTimeoutRef.current = null;
+            }
+            audio.silence();
+            audio.stopListening();
+          } else if (pc.connectionState === 'failed') {
+            console.error('âŒ [WebRTC] Connection failed permanently.');
+            if (reconnectTimeoutRef.current) {
+              clearTimeout(reconnectTimeoutRef.current);
+              reconnectTimeoutRef.current = null;
+            }
+            injectSystemMessage('Call was disconnected due to a network error.');
+            stopP2PCall();
+          }
+        };
+
+        // Keep iceConnectionState only for transient 'disconnected' monitoring
+        pc.oniceconnectionstatechange = () => {
+          console.log('ðŸ“ž [WebRTC] ICE connection state:', pc.iceConnectionState);
+          if (pc.iceConnectionState === 'disconnected') {
+            const isLocalDisconnected = socketRef.current && !socketRef.current.connected;
+            const statusText = isLocalDisconnected
+              ? 'reconnecting (your internet unstable)'
+              : 'reconnecting (agent internet unstable)';
+            setP2PCallStatus(statusText);
+            injectSystemMessage(`WebRTC connection lost: ${statusText}...`);
+            if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
+            reconnectTimeoutRef.current = setTimeout(() => {
+              if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
+                console.error('âŒ WebRTC: Reconnection timed out.');
+                injectSystemMessage('Call was disconnected due to an error.');
+                stopP2PCall();
+              }
+            }, 10000);
+          } else if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+            if (reconnectTimeoutRef.current) {
+              clearTimeout(reconnectTimeoutRef.current);
+              reconnectTimeoutRef.current = null;
+            }
+          }
+        };
+
+        // FIX #5 + #7: ontrack must NOT set connected state (racy with ICE);
+        // audio element must be appended to DOM for autoplay policy compliance.
+        pc.ontrack = (event) => {
+          console.log('%cðŸ“ž [WebRTC] Remote audio track received â€” streaming agent voice directly.', 'color:#3b82f6;font-weight:bold;');
+          audio.silence();
+          audio.stopListening();
+
+          // Create a DOM-attached <audio> element.
+          // A detached element is silently blocked by Chrome autoplay policy.
+          if (!remoteAudioRef.current) {
+            const audioEl = document.createElement('audio');
+            audioEl.autoplay    = true;
+            audioEl.playsInline = true;
+            audioEl.style.display = 'none';
+            document.body.appendChild(audioEl);
+            remoteAudioRef.current = audioEl;
+          }
+          remoteAudioRef.current.srcObject = event.streams[0];
+
+          if (event.streams?.[0]) {
+            audio.mixRemoteAudioStream(event.streams[0]);
+          }
+        };
+
+        // Tracks are added BEFORE setRemoteDescription (getUserMedia is order-independent
+        // for the answerer since addTrack populates local offer; setRemoteDescription
+        // triggers ICE gathering from the remote SDP)
+        const localStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        localStreamRef.current = localStream;
+        localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+
+        await pc.setRemoteDescription(new RTCSessionDescription(signal.offer));
+        // Flush any candidates that arrived before remote description was set
+        while (remoteCandidatesQueueRef.current.length > 0) {
+          const candidate = remoteCandidatesQueueRef.current.shift();
+          // FIX #4: log ICE candidate errors instead of silently swallowing them
+          await pc.addIceCandidate(new RTCIceCandidate(candidate))
+            .catch(e => console.warn('[WebRTC] Queued ICE candidate rejected:', e.message));
+        }

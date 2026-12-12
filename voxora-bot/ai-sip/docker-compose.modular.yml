@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  # AI Module Router / Adapter Layer
+  module-router:
+    build:
+      context: ./modular-integration
+      dockerfile: Dockerfile
+    container_name: prince-module-router
+    ports:
+      - "5006:5006"
+    environment:
+      - PORT=5006
+      - ACTIVE_AI_MODULE=${ACTIVE_AI_MODULE:-prince}
+      - ASTERISK_SERVER_IP=${ASTERISK_SERVER_IP:-asterisk}
+      - ASTERISK_SERVER_PORT=${ASTERISK_SERVER_PORT:-8088}
+      - BHAVY_MODULE_URL=http://192.168.29.14:5001
+      - LIVEBOT_MODULE_URL=${LIVEBOT_MODULE_URL:-http://host.docker.internal:3001}
+      - AGENT_ID=${AGENT_ID}
+      - REDIS_URL=redis://redis:6379
+      - TEST_CHATBOT_PORT=5003
+    depends_on:
+      - redis
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - voice-platform-net
+    restart: unless-stopped
+
+  # Override Gateway to route calls through the Module Router
+  gateway:
+    environment:
+      - CHATBOT_URL=http://module-router:5006/api/chat
+    depends_on:
+      - module-router

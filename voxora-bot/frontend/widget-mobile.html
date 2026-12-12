@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Voxora Chatbot</title>
+  <!-- Load the widget stylesheet -->
+  <link rel="stylesheet" href="/public/build.style.css?v=1.0.2">
+  <style>
+    /* Ensure the widget takes up the entire screen */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: transparent;
+    }
+    /* Style overrides to make the widget look like a full-screen app */
+    #livepos-chat-widget-root {
+      width: 100% !important;
+      height: 100% !important;
+      position: fixed !important;
+      bottom: 0 !important;
+      right: 0 !important;
+      left: 0 !important;
+      top: 0 !important;
+      z-index: 999999 !important;
+    }
+    /* Make the chat panel take up the entire screen and remove borders, shadows, and margins */
+    #livepos-chat-widget-root .fixed {
+      bottom: 0 !important;
+      right: 0 !important;
+      left: 0 !important;
+      top: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      max-width: 100% !important;
+      max-height: 100% !important;
+      border-radius: 0 !important;
+      border: none !important;
+      box-shadow: none !important;
+      margin: 0 !important;
+    }
+    /* Hide the chatbot's internal header so it doesn't clash with the app's native AppBar */
+    #livepos-chat-widget-root .fixed > div:first-child {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="livepos-chat-widget-root"></div>
+
+  <script>
+    // Parse query parameters from the URL
+    const urlParams = new URLSearchParams(window.location.search);
+    const agentId = urlParams.get('agentId') || 'default-local-agent-id';
+    
+    // Automatically determine the hostUrl from the current origin
+    const hostUrl = window.location.origin;
+    const defaultMode = urlParams.get('defaultMode') || '';
+    const primaryColor = urlParams.get('primaryColor') || '';
+    const botName = urlParams.get('botName') || '';
+    const botAvatar = urlParams.get('botAvatar') || '';
+    const welcomeMessage = urlParams.get('welcomeMessage') || '';
+    const position = urlParams.get('position') || '';
+    const autoOpen = urlParams.get('autoOpen') || 'false';
+
+    // ── FLUTTER BRIDGE ──
+    // Flutter will call FlutterBridge.postMessage('ACTIVATE_VOICE') after the page
+    // finishes loading. This creates a proper "trusted event" flow so Android
+    // WebView doesn't abort SpeechRecognition due to missing user gesture.
+    let widgetLoaded = false;
+    let pendingVoiceActivation = false;
+
+    function unlockMediaAndStartWidget() {
+      // Unlock AudioContext (required by Chrome's autoplay policy)
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) {
+          const ctx = new AudioContext();
+          ctx.resume();
+        }
+      } catch (e) {
+        console.warn("Audio Context unlock error:", e);
+      }
+      // Unlock SpeechSynthesis
+      try {
+        if (window.speechSynthesis) {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance("");
+          window.speechSynthesis.speak(u);
+        }
+      } catch (e) {
+        console.warn("SpeechSynthesis unlock error:", e);
+      }
+    }
+
+    // Called by Flutter via JavaScriptChannel after the page is ready.
+    // By the time this runs, the Flutter-side button tap has already happened,
+    // giving us a trusted user-gesture chain to unlock all media APIs.
+    window.onFlutterMessage = function(message) {
+      if (message === 'ACTIVATE_VOICE' || message === 'ACTIVATE_CHAT') {
+        console.log('[FlutterBridge] Received activation signal:', message);
+        unlockMediaAndStartWidget();
+        if (!widgetLoaded) {
+          // Widget hasn't loaded yet — mark pending so initWidget loads it when ready
+          pendingVoiceActivation = true;
+        }
+        // Dispatch a synthetic trusted touch to ensure SpeechRecognition can start
+        document.body.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true }));
+        document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      }
+    };
+
+    function initWidget() {
+      // Create and append the script tag dynamically
+      const script = document.createElement('script');
+      script.src = "/public/build.min.js?v=" + Date.now();
+      script.setAttribute('data-agent-id', agentId);
+      script.setAttribute('data-host-url', hostUrl);
+      script.setAttribute('data-default-mode', defaultMode);
+      script.setAttribute('data-auto-open', autoOpen);
+      if (primaryColor) script.setAttribute('data-primary-color', primaryColor);
+      if (botName) script.setAttribute('data-bot-name', botName);
+      if (botAvatar) script.setAttribute('data-bot-avatar', botAvatar);
+      if (welcomeMessage) script.setAttribute('data-welcome-message', welcomeMessage);
+      if (position) script.setAttribute('data-position', position);
+      script.onload = () => {
+        widgetLoaded = true;
+        if (pendingVoiceActivation) {
+          // Voice signal arrived before script loaded — re-fire the unlock
+          unlockMediaAndStartWidget();
+        }
+        // Notify Flutter that the widget JS has fully loaded
+        if (window.FlutterBridge) {
+          window.FlutterBridge.postMessage('WIDGET_READY');
+        }
+      };
+      document.body.appendChild(script);
+    }
+
+    // Auto-unlock AudioContext & SpeechSynthesis on the very first user interaction (click/tap)
+    const unlockAudio = () => {
+      unlockMediaAndStartWidget();
+      window.removeEventListener('click', unlockAudio);
+      window.removeEventListener('touchstart', unlockAudio);
+    };
+    window.addEventListener('click', unlockAudio, { passive: true });
+    window.addEventListener('touchstart', unlockAudio, { passive: true });
+
+    initWidget();
+  </script>
+</body>
+</html>

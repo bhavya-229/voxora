@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Color Combination Preview</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', sans-serif; background: #f4f4f6; padding: 48px 24px; }
+  h1 { font-family: 'Outfit', sans-serif; text-align: center; margin-bottom: 8px; }
+  p.intro { text-align: center; color: #666; margin-bottom: 48px; }
+  .combo {
+    max-width: 900px; margin: 0 auto 56px; border-radius: 20px; overflow: hidden;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.08);
+  }
+  .combo-header { padding: 28px 36px; }
+  .combo-header h2 { font-family: 'Outfit', sans-serif; font-size: 22px; margin-bottom: 4px; }
+  .combo-header p { font-size: 14px; opacity: 0.85; }
+  .swatches { display: flex; }
+  .swatch { flex: 1; height: 70px; display: flex; align-items: flex-end; padding: 8px 12px; font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.9); font-family: monospace; }
+  .demo { background: #fff; padding: 32px 36px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .btn { font-family: 'Outfit', sans-serif; font-weight: 700; font-size: 14px; padding: 12px 28px; border-radius: 50px; display: inline-block; border: none; cursor: pointer; }
+  .card { border-radius: 14px; padding: 18px 22px; flex: 1; min-width: 220px; }
+  .card h4 { font-family: 'Outfit', sans-serif; font-size: 14px; margin-bottom: 4px; }
+  .card p { font-size: 12.5px; color: #555; }
+
+  /* Combo 1: Plum + Amber */
+  .c1-primary { background: #714B67; }
+  .c1-accent { background: #F39C12; }
+  .c1-dark { background: #2A1F27; }
+  .c1-bg { background: #FDFCF8; }
+  .c1-btn-primary { background: #714B67; color: #fff; }
+  .c1-btn-accent { background: #F39C12; color: #fff; }
+  .c1-card { background: #FDFCF8; border: 1px solid #714B67; }
+  .c1-card h4 { color: #714B67; }
+
+  /* Combo 2: Plum + Teal */
+  .c2-primary { background: #714B67; }
+  .c2-accent { background: #2DD4BF; }
+  .c2-dark { background: #1A1A2E; }
+  .c2-bg { background: #F7FAFA; }
+  .c2-btn-primary { background: #714B67; color: #fff; }
+  .c2-btn-accent { background: #2DD4BF; color: #08312c; }
+  .c2-card { background: #F0FBFA; border: 1px solid #2DD4BF; }
+  .c2-card h4 { color: #0F766E; }
+
+  /* Combo 3: Deep Plum + Coral */
+  .c3-primary { background: #5C3A53; }
+  .c3-accent { background: #FF6F61; }
+  .c3-dark { background: #1F141C; }
+  .c3-bg { background: #FFF8F6; }
+  .c3-btn-primary { background: #5C3A53; color: #fff; }
+  .c3-btn-accent { background: #FF6F61; color: #fff; }
+  .c3-card { background: #FFF1EE; border: 1px solid #FF6F61; }
+  .c3-card h4 { color: #C7402F; }
+</style>
+</head>
+<body>
+
+<h1>Color Combination Preview</h1>
+<p class="intro">Live swatches using your actual fonts (Outfit / Inter) and button/card shapes from the landing page.</p>
+
+<!-- Combo 1 -->
+<div class="combo">
+  <div class="combo-header" style="background:#714B67; color:#fff;">
+    <h2>Option 1 — Plum + Warm Amber</h2>
+    <p>Keep #714B67 as primary, amber as the energetic accent for CTAs.</p>
+  </div>
+  <div class="swatches">
+    <div class="swatch c1-primary">#714B67</div>
+    <div class="swatch c1-accent">#F39C12</div>
+    <div class="swatch c1-dark">#2A1F27</div>
+    <div class="swatch c1-bg" style="color:#714B67;">#FDFCF8</div>
+  </div>
+  <div class="demo">
+    <button class="btn c1-btn-primary">Start Building</button>
+    <button class="btn c1-btn-accent">Watch Demo</button>
+    <div class="card c1-card"><h4>Visual Flow Builder</h4><p>Drag-and-drop canvas powered by React Flow.</p></div>
+  </div>
+</div>
+
+<!-- Combo 2 -->
+<div class="combo">
+  <div class="combo-header" style="background:#714B67; color:#fff;">
+    <h2>Option 2 — Plum + Teal</h2>
+    <p>Modern SaaS feel; teal unifies with your existing green stat-icons.</p>
+  </div>
+  <div class="swatches">
+    <div class="swatch c2-primary">#714B67</div>
+    <div class="swatch c2-accent" style="color:#08312c;">#2DD4BF</div>
+    <div class="swatch c2-dark">#1A1A2E</div>
+    <div class="swatch c2-bg" style="color:#0F766E;">#F7FAFA</div>
+  </div>
+  <div class="demo">
+    <button class="btn c2-btn-primary">Start Building</button>
+    <button class="btn c2-btn-accent">Watch Demo</button>
+    <div class="card c2-card"><h4>Visual Flow Builder</h4><p>Drag-and-drop canvas powered by React Flow.</p></div>
+  </div>
+</div>
+
+<!-- Combo 3 -->
+<div class="combo">
+  <div class="combo-header" style="background:#5C3A53; color:#fff;">
+    <h2>Option 3 — Deep Plum + Coral</h2>
+    <p>Higher contrast, more energetic CTAs.</p>
+  </div>
+  <div class="swatches">
+    <div class="swatch c3-primary">#5C3A53</div>
+    <div class="swatch c3-accent">#FF6F61</div>
+    <div class="swatch c3-dark">#1F141C</div>
+    <div class="swatch c3-bg" style="color:#C7402F;">#FFF8F6</div>
+  </div>
+  <div class="demo">
+    <button class="btn c3-btn-primary">Start Building</button>
+    <button class="btn c3-btn-accent">Watch Demo</button>
+    <div class="card c3-card"><h4>Visual Flow Builder</h4><p>Drag-and-drop canvas powered by React Flow.</p></div>
+  </div>
+</div>
+
+</body>
+</html>

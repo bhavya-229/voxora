@@ -1,0 +1,476 @@
+name: Deploy LivePOS
+
+on:
+  push:
+    branches:
+      - livepos-bhavya
+    paths-ignore:
+      - 'telephony-backend-service/**'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      ####################################################
+      # FRONTEND ENV
+      ####################################################
+
+      - name: Create Frontend Environment
+        working-directory: frontend
+        run: |
+          echo "VITE_API_BASE_URL=voxora.com" > .env.production
+
+      ####################################################
+      # LIVECHAT STAFF APP ENV
+      ####################################################
+
+      - name: Create LiveChat Environment
+        working-directory: LiveChat
+        run: |
+          echo "VITE_API_BASE_URL=agent.voxora.com" > .env.production
+          echo "VITE_WS_URL=https://agent.voxora.com" >> .env.production
+          echo "VITE_ADMIN_URL=https://voxora.com" >> .env.production
+
+      ####################################################
+      # FRONTEND BUILD
+      ####################################################
+
+      - name: Install Frontend Dependencies
+        working-directory: frontend
+        run: npm install
+
+      - name: Build Frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Build Widget
+        working-directory: frontend
+        run: npm run build:widget
+
+      - name: Copy Widget Build Files to Frontend Dist Public
+        run: |
+          mkdir -p frontend/dist/public
+          cp frontend/dist-widget/build.min.js frontend/dist/public/build.min.js
+          cp frontend/dist-widget/build.style.css frontend/dist/public/build.style.css
+          cp frontend/widget-mobile.html frontend/dist/public/widget-mobile.html
+          cp frontend/public/widget-loader.js frontend/dist/public/widget-loader.js
+          cp frontend/public/voxora_favicon.png frontend/dist/public/voxora_favicon.png
+          cp frontend/public/voxora_favicon_light.png frontend/dist/public/voxora_favicon_light.png
+
+      ####################################################
+      # LIVECHAT BUILD
+      ####################################################
+
+      - name: Install LiveChat Dependencies
+        working-directory: LiveChat
+        run: npm install
+
+      - name: Build LiveChat Staff App
+        working-directory: LiveChat
+        run: npm run build
+
+      ####################################################
+      # ADMIN FRONTEND BUILD
+      ####################################################
+
+      - name: Install admin-frontend Dependencies
+        working-directory: admin-frontend
+        run: npm install
+
+      - name: Build admin-frontend
+        working-directory: admin-frontend
+        run: npm run build
+
+      ####################################################
+      # BACKEND BUILD
+      ####################################################
+
+      - name: Install Backend Dependencies
+        working-directory: backend
+        run: |
+          npm install --omit=dev
+          npx prisma generate
+
+      ####################################################
+      # PACKAGE
+      ####################################################
+
+      - name: Create Deployment Archive
+        run: |
+          tar \
+            --exclude='backend/.env' \
+            --exclude='LiveChat/node_modules' \
+            --exclude='admin-frontend/node_modules' \
+            -czf deploy.tar.gz \
+            frontend/dist \
+            frontend/dist-widget \
+            backend \
+            LiveChat/dist \
+            admin-frontend/dist
+
+      ####################################################
+      # UPLOAD TO SERVER
+      ####################################################
+
+      - name: Clean up node_modules to speed up SCP
+        run: |
+          rm -rf frontend/node_modules
+          rm -rf LiveChat/node_modules
+          rm -rf admin-frontend/node_modules
+
+      - name: Upload Archive
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.PRODUCTION_DROPLET_IP }}
+          username: ${{ secrets.DROPLET_SSH_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          source: "deploy.tar.gz"
+          target: "/tmp"
+
+      ####################################################
+      # DEPLOY ON SERVER
+      ####################################################
+
+      - name: Deploy
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.PRODUCTION_DROPLET_IP }}
+          username: ${{ secrets.DROPLET_SSH_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          script: |
+            set -euo pipefail
+
+            APP_DIR="/var/www/livepos-app"
+
+            mkdir -p $APP_DIR
+
+            # Backup backend env
+            cp $APP_DIR/backend/.env /tmp/livepos-backend.env || true
+
+            # Remove old deployment
+            rm -rf $APP_DIR/frontend
+            rm -rf $APP_DIR/backend
+            rm -rf $APP_DIR/admin-frontend
+
+            cd $APP_DIR
+
+            # Extract new deployment
+            tar -xzf /tmp/deploy.tar.gz
+
+            # Restore backend env
+            if [ -f /tmp/livepos-backend.env ]; then
+              cp /tmp/livepos-backend.env $APP_DIR/backend/.env
+            fi
+
+            ################################################
+            # BACKEND SETUP
+            ################################################
+
+            cd $APP_DIR/backend
+
+            npx prisma db push --accept-data-loss
+
+            ################################################
+            # PM2
+            ################################################
+
+            if pm2 describe livepos-backend > /dev/null 2>&1; then
+              pm2 restart livepos-backend
+            else
+              pm2 start index.js --name livepos-backend
+            fi
+
+            pm2 save
+
+            ################################################
+            # CLEANUP
+            ################################################
+
+            rm -f /tmp/deploy.tar.gz
+
+            # Copy LiveChat dist into the web root so nginx can serve it
+            mkdir -p $APP_DIR/livechat-dist
+            rm -rf $APP_DIR/livechat-dist/*
+            cp -r $APP_DIR/LiveChat/dist/. $APP_DIR/livechat-dist/
+
+            # Copy admin-frontend dist into the web root so nginx can serve it
+            mkdir -p $APP_DIR/admin-frontend-dist
+            rm -rf $APP_DIR/admin-frontend-dist/*
+            cp -r $APP_DIR/admin-frontend/dist/. $APP_DIR/admin-frontend-dist/
+
+            # Find certs for agent.voxora.com
+            AGENT_CERT=""
+            AGENT_KEY=""
+            if [ -f "/etc/letsencrypt/live/agent.voxora.com/fullchain.pem" ] && openssl x509 -in "/etc/letsencrypt/live/agent.voxora.com/fullchain.pem" -noout 2>/dev/null; then
+              AGENT_CERT="/etc/letsencrypt/live/agent.voxora.com/fullchain.pem"
+              AGENT_KEY="/etc/letsencrypt/live/agent.voxora.com/privkey.pem"
+            elif [ -f "/etc/letsencrypt/live/agent.liverestro.com/fullchain.pem" ] && openssl x509 -in "/etc/letsencrypt/live/agent.liverestro.com/fullchain.pem" -noout 2>/dev/null; then
+              AGENT_CERT="/etc/letsencrypt/live/agent.liverestro.com/fullchain.pem"
+              AGENT_KEY="/etc/letsencrypt/live/agent.liverestro.com/privkey.pem"
+            fi
+
+            # Find certs for voxora.com / www.voxora.com
+            BOT_CERT=""
+            BOT_KEY=""
+            if [ -f "/etc/letsencrypt/live/voxora.com/fullchain.pem" ] && openssl x509 -in "/etc/letsencrypt/live/voxora.com/fullchain.pem" -noout 2>/dev/null; then
+              BOT_CERT="/etc/letsencrypt/live/voxora.com/fullchain.pem"
+              BOT_KEY="/etc/letsencrypt/live/voxora.com/privkey.pem"
+            elif [ -f "/etc/letsencrypt/live/www.voxora.com/fullchain.pem" ] && openssl x509 -in "/etc/letsencrypt/live/www.voxora.com/fullchain.pem" -noout 2>/dev/null; then
+              BOT_CERT="/etc/letsencrypt/live/www.voxora.com/fullchain.pem"
+              BOT_KEY="/etc/letsencrypt/live/www.voxora.com/privkey.pem"
+            elif [ -f "/etc/letsencrypt/live/bot.liverestro.com/fullchain.pem" ] && openssl x509 -in "/etc/letsencrypt/live/bot.liverestro.com/fullchain.pem" -noout 2>/dev/null; then
+              BOT_CERT="/etc/letsencrypt/live/bot.liverestro.com/fullchain.pem"
+              BOT_KEY="/etc/letsencrypt/live/bot.liverestro.com/privkey.pem"
+            elif [ -f "/etc/letsencrypt/live/agent.voxora.com/fullchain.pem" ] && openssl x509 -in "/etc/letsencrypt/live/agent.voxora.com/fullchain.pem" -noout 2>/dev/null; then
+              BOT_CERT="/etc/letsencrypt/live/agent.voxora.com/fullchain.pem"
+              BOT_KEY="/etc/letsencrypt/live/agent.voxora.com/privkey.pem"
+            elif [ -f "/etc/letsencrypt/live/agent.liverestro.com/fullchain.pem" ] && openssl x509 -in "/etc/letsencrypt/live/agent.liverestro.com/fullchain.pem" -noout 2>/dev/null; then
+              BOT_CERT="/etc/letsencrypt/live/agent.liverestro.com/fullchain.pem"
+              BOT_KEY="/etc/letsencrypt/live/agent.liverestro.com/privkey.pem"
+            fi
+
+            # Find certs for admin.voxora.com
+            ADMIN_CERT=""
+            ADMIN_KEY=""
+            if [ -f "/etc/letsencrypt/live/admin.voxora.com/fullchain.pem" ] && openssl x509 -in "/etc/letsencrypt/live/admin.voxora.com/fullchain.pem" -noout 2>/dev/null; then
+              ADMIN_CERT="/etc/letsencrypt/live/admin.voxora.com/fullchain.pem"
+              ADMIN_KEY="/etc/letsencrypt/live/admin.voxora.com/privkey.pem"
+            fi
+
+            # Fallback detection if specific certs aren't found
+            SSL_CERT=""
+            SSL_KEY=""
+            if [ -f "/etc/letsencrypt/live/agent.voxora.com/fullchain.pem" ] && openssl x509 -in "/etc/letsencrypt/live/agent.voxora.com/fullchain.pem" -noout 2>/dev/null; then
+              SSL_CERT="/etc/letsencrypt/live/agent.voxora.com/fullchain.pem"
+              SSL_KEY="/etc/letsencrypt/live/agent.voxora.com/privkey.pem"
+            elif [ -f "/etc/letsencrypt/live/voxora.com/fullchain.pem" ] && openssl x509 -in "/etc/letsencrypt/live/voxora.com/fullchain.pem" -noout 2>/dev/null; then
+              SSL_CERT="/etc/letsencrypt/live/voxora.com/fullchain.pem"
+              SSL_KEY="/etc/letsencrypt/live/voxora.com/privkey.pem"
+            elif [ -f "/etc/letsencrypt/live/agent.liverestro.com/fullchain.pem" ] && openssl x509 -in "/etc/letsencrypt/live/agent.liverestro.com/fullchain.pem" -noout 2>/dev/null; then
+              SSL_CERT="/etc/letsencrypt/live/agent.liverestro.com/fullchain.pem"
+              SSL_KEY="/etc/letsencrypt/live/agent.liverestro.com/privkey.pem"
+            else
+              for d in /etc/letsencrypt/live/*/ ; do
+                if [ -f "${d}fullchain.pem" ] && [ -f "${d}privkey.pem" ] && openssl x509 -in "${d}fullchain.pem" -noout 2>/dev/null; then
+                  SSL_CERT="${d}fullchain.pem"
+                  SSL_KEY="${d}privkey.pem"
+                  break
+                fi
+              done
+            fi
+
+            if [ -z "$SSL_CERT" ] && [ -f "/etc/ssl/certs/ssl-cert-snakeoil.pem" ] && [ -f "/etc/ssl/private/ssl-cert-snakeoil.key" ]; then
+              SSL_CERT="/etc/ssl/certs/ssl-cert-snakeoil.pem"
+              SSL_KEY="/etc/ssl/private/ssl-cert-snakeoil.key"
+            fi
+
+            if [ -z "$AGENT_CERT" ]; then
+              AGENT_CERT="$SSL_CERT"
+              AGENT_KEY="$SSL_KEY"
+            fi
+            if [ -z "$BOT_CERT" ]; then
+              BOT_CERT="$SSL_CERT"
+              BOT_KEY="$SSL_KEY"
+            fi
+            if [ -z "$ADMIN_CERT" ]; then
+              ADMIN_CERT="$SSL_CERT"
+              ADMIN_KEY="$SSL_KEY"
+            fi
+
+             # Write nginx site config for LiveChat (agent.voxora.com)
+             NGINX_CONF="/etc/nginx/sites-available/livechat"
+             echo "Writing LiveChat Nginx configuration with SSL cert: $AGENT_CERT"
+             printf '%s\n' "server {
+               listen 80;
+               server_name agent.voxora.com agent.liverestro.com;
+               return 301 https://\$host\$request_uri;
+             }
+ 
+             server {
+               listen 443 ssl;
+               listen 5174 ssl;
+               server_name agent.voxora.com agent.liverestro.com;
+ 
+               ssl_certificate $AGENT_CERT;
+               ssl_certificate_key $AGENT_KEY;
+ 
+               client_max_body_size 50M;
+
+               error_page 497 https://\$host:5174\$request_uri;
+ 
+               root /var/www/livepos-app/livechat-dist;
+               index index.html;
+               location / {
+                 try_files \$uri \$uri/ /index.html;
+               }
+               location /api/ {
+                 proxy_pass http://127.0.0.1:3001/api/;
+                 proxy_http_version 1.1;
+                 proxy_set_header Upgrade \$http_upgrade;
+                 proxy_set_header Connection \"upgrade\";
+                 proxy_set_header Host \$host;
+                 proxy_cache_bypass \$http_upgrade;
+               }
+               location /socket.io/ {
+                 proxy_pass http://127.0.0.1:3002/socket.io/;
+                 proxy_http_version 1.1;
+                 proxy_set_header Upgrade \$http_upgrade;
+                 proxy_set_header Connection \"Upgrade\";
+                 proxy_set_header Host \$host;
+               }
+             }" > $NGINX_CONF
+ 
+             # Write nginx site config for LivePOS Admin (voxora.com / www.voxora.com)
+             NGINX_ADMIN_CONF="/etc/nginx/sites-available/livepos-admin"
+             echo "Writing LivePOS Admin Nginx configuration with SSL cert: $BOT_CERT"
+             printf '%s\n' "server {
+               listen 80;
+               server_name voxora.com www.voxora.com bot.liverestro.com 159.65.147.176;
+               return 301 https://\$host\$request_uri;
+             }
+ 
+             server {
+               listen 443 ssl;
+               server_name voxora.com www.voxora.com bot.liverestro.com 159.65.147.176;
+ 
+               ssl_certificate $BOT_CERT;
+               ssl_certificate_key $BOT_KEY;
+ 
+               client_max_body_size 50M;
+ 
+               root /var/www/livepos-app/frontend/dist;
+               index index.html;
+               location / {
+                 try_files \$uri \$uri/ /index.html;
+               }
+               location /api/ {
+                 proxy_pass http://127.0.0.1:3001/api/;
+                 proxy_http_version 1.1;
+                 proxy_set_header Upgrade \$http_upgrade;
+                 proxy_set_header Connection \"upgrade\";
+                 proxy_set_header Host \$host;
+                 proxy_cache_bypass \$http_upgrade;
+               }
+               location /socket.io/ {
+                 proxy_pass http://127.0.0.1:3002/socket.io/;
+                 proxy_http_version 1.1;
+                 proxy_set_header Upgrade \$http_upgrade;
+                 proxy_set_header Connection \"Upgrade\";
+                 proxy_set_header Host \$host;
+               }
+             }" > $NGINX_ADMIN_CONF
+
+             # Write nginx site config for Admin Frontend (admin.voxora.com)
+             NGINX_ADMIN_FRONTEND_CONF="/etc/nginx/sites-available/admin-frontend"
+             echo "Writing Admin Frontend Nginx configuration with SSL cert: $ADMIN_CERT"
+             printf '%s\n' "server {
+               listen 80;
+               server_name admin.voxora.com;
+               return 301 https://\$host\$request_uri;
+             }
+ 
+             server {
+               listen 443 ssl;
+               listen 5175 ssl;
+               server_name admin.voxora.com;
+ 
+               ssl_certificate $ADMIN_CERT;
+               ssl_certificate_key $ADMIN_KEY;
+ 
+               client_max_body_size 50M;
+ 
+               error_page 497 https://\$host:5175\$request_uri;
+ 
+               root /var/www/livepos-app/admin-frontend-dist;
+               index index.html;
+               location / {
+                 try_files \$uri \$uri/ /index.html;
+               }
+               location /api/ {
+                 proxy_pass http://127.0.0.1:3001/api/;
+                 proxy_http_version 1.1;
+                 proxy_set_header Upgrade \$http_upgrade;
+                 proxy_set_header Connection \"upgrade\";
+                 proxy_set_header Host \$host;
+                 proxy_cache_bypass \$http_upgrade;
+               }
+               location /socket.io/ {
+                 proxy_pass http://127.0.0.1:3002/socket.io/;
+                 proxy_http_version 1.1;
+                 proxy_set_header Upgrade \$http_upgrade;
+                 proxy_set_header Connection \"Upgrade\";
+                 proxy_set_header Host \$host;
+               }
+             }" > $NGINX_ADMIN_FRONTEND_CONF
+ 
+             # Write nginx site config for Liverestro legacy site (liverestro.com)
+             NGINX_LIVERESTRO_CONF="/etc/nginx/sites-available/liverestro"
+             
+             # Find certs for liverestro.com
+             LIVERESTRO_CERT=""
+             LIVERESTRO_KEY=""
+             if [ -f "/etc/letsencrypt/live/liverestro.com/fullchain.pem" ]; then
+               LIVERESTRO_CERT="/etc/letsencrypt/live/liverestro.com/fullchain.pem"
+               LIVERESTRO_KEY="/etc/letsencrypt/live/liverestro.com/privkey.pem"
+             elif [ -f "/etc/letsencrypt/live/www.liverestro.com/fullchain.pem" ]; then
+               LIVERESTRO_CERT="/etc/letsencrypt/live/www.liverestro.com/fullchain.pem"
+               LIVERESTRO_KEY="/etc/letsencrypt/live/www.liverestro.com/privkey.pem"
+             elif [ -f "/etc/letsencrypt/live/bot.liverestro.com/fullchain.pem" ]; then
+               LIVERESTRO_CERT="/etc/letsencrypt/live/bot.liverestro.com/fullchain.pem"
+               LIVERESTRO_KEY="/etc/letsencrypt/live/bot.liverestro.com/privkey.pem"
+             else
+               LIVERESTRO_CERT="$SSL_CERT"
+               LIVERESTRO_KEY="$SSL_KEY"
+             fi
+
+             echo "Writing Liverestro legacy site Nginx configuration with SSL cert: $LIVERESTRO_CERT"
+             printf '%s\n' "server {
+               listen 80;
+               server_name liverestro.com www.liverestro.com;
+               return 301 https://\$host\$request_uri;
+             }
+ 
+             server {
+               listen 443 ssl;
+               server_name liverestro.com www.liverestro.com;
+ 
+               ssl_certificate $LIVERESTRO_CERT;
+               ssl_certificate_key $LIVERESTRO_KEY;
+ 
+               root /var/www/html;
+               index index.html index.htm;
+               location / {
+                 try_files \$uri \$uri/ =404;
+               }
+             }" > $NGINX_LIVERESTRO_CONF
+
+            # Clean up all enabled configurations to prevent port/domain collisions
+            rm -rf /etc/nginx/sites-enabled/*
+            
+            # Enable our specific apps
+            ln -sf $NGINX_CONF /etc/nginx/sites-enabled/livechat
+            ln -sf $NGINX_ADMIN_CONF /etc/nginx/sites-enabled/livepos-admin
+            ln -sf $NGINX_LIVERESTRO_CONF /etc/nginx/sites-enabled/liverestro
+            ln -sf $NGINX_ADMIN_FRONTEND_CONF /etc/nginx/sites-enabled/admin-frontend
+            
+            # Verify and reload Nginx configuration
+            nginx -t && systemctl reload nginx || echo "Nginx configuration reload skipped or manual override required"
+
+            echo "Deployment successful"
+
+      ####################################################
+      # VERIFY FRONTEND ENV GOT BAKED IN
+      ####################################################
+
+      - name: Verify Frontend Build
+        run: |
+          grep -R "voxora.com" frontend/dist || true

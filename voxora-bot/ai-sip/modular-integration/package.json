@@ -1,0 +1,16 @@
+{
+  "name": "module-router",
+  "version": "1.0.0",
+  "description": "AI Module Router and Adapter Layer",
+  "main": "Router.js",
+  "scripts": {
+    "start": "node Router.js"
+  },
+  "dependencies": {
+    "body-parser": "^2.0.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "redis": "^4.6.15"
+  }
+}

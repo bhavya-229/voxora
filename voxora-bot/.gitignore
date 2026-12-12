@@ -1,0 +1,19 @@
+# Node Modules
+node_modules/
+*/node_modules/
+
+# Environment Variables
+.env
+.env.*
+!.env.example
+
+# Build files
+dist/
+build/
+.DS_Store
+
+voice-server/
+backend/cache/
+backend/scratch/
+backend/src/data/
+telephony/

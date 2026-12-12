@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Local Widget Test</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      background-color: #f4f4f5;
+    }
+
+    .test-box {
+      max-width: 100%;
+      margin: 0 auto;
+      background: white;
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    }
+  </style>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body>
+
+  <div class="test-box">
+    <h1 class="text-2xl font-bold mb-4">Local Widget Test Page</h1>
+    <p class="mb-2">This page loads the widget from your <b>local backend server</b> (http://localhost:5000) instead of
+      the production voxora.com server.</p>
+    <p class="mb-4">You can use this page to test the new Sarvam AI WebSocket voice engine we just built!</p>
+    <div class="p-4 bg-yellow-50 text-yellow-800 border border-yellow-200 rounded-md">
+      <strong>Important:</strong> Please ensure your backend is running via <code>npm run dev</code> before clicking the
+      voice button on the widget.
+    </div>
+  </div>
+
+  <!-- Load the locally built widget from your backend running on port 3001 -->
+  <script src="http://localhost:3001/build.min.js?v=4" data-agent-id="2aadc408-b344-41d8-a0b7-089b3b340785"
+    data-host-url="http://localhost:3001" data-auto-open="false" data-primary-color="#3b82f6"></script>
+
+</body>
+
+</html>

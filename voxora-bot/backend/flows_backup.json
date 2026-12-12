@@ -1,0 +1,3372 @@
+[
+  {
+    "variantName": "Default",
+    "nodes": [
+      {
+        "id": "node_start_init",
+        "data": {
+          "label": "Start Node"
+        },
+        "type": "startNode",
+        "position": {
+          "x": 150,
+          "y": 250
+        },
+        "deletable": false
+      }
+    ],
+    "edges": [],
+    "version": 1,
+    "agentName": "Demo Agentic Agent",
+    "agentFramework": "agenticflow"
+  },
+  {
+    "variantName": "Simple 5-Node Flow",
+    "nodes": [
+      {
+        "id": "node_start_init",
+        "type": "startNode",
+        "position": {
+          "x": 100,
+          "y": 300
+        },
+        "deletable": false,
+        "data": {
+          "label": "Start Node",
+          "globalSystemPrompt": "You are a simple hotel receptionist. You help users book a room quickly.",
+          "provider": "groq",
+          "model": "llama-3.1-8b-instant"
+        }
+      },
+      {
+        "id": "node_welcome",
+        "type": "promptNode",
+        "position": {
+          "x": 400,
+          "y": 300
+        },
+        "data": {
+          "label": "Ask Room Type",
+          "isStatic": false,
+          "useAI": true,
+          "promptText": "Greet the user. Ask them if they want a Standard room or a Deluxe room.",
+          "saveUserResponse": true,
+          "assignedVariable": "sys_room_preference",
+          "edgesList": [
+            {
+              "id": "edge_welcome_1",
+              "condition": "User selected a room type",
+              "target": "node_milestone_booked"
+            }
+          ]
+        }
+      },
+      {
+        "id": "node_milestone_booked",
+        "type": "milestoneNode",
+        "position": {
+          "x": 700,
+          "y": 300
+        },
+        "data": {
+          "label": "Funnel: Room Selected",
+          "milestoneType": "Goal",
+          "goalName": "Room Preference Selected",
+          "milestoneVariable": "sys_reserved_count",
+          "edgesList": [
+            {
+              "id": "edge_mile_1",
+              "condition": "Always proceed",
+              "target": "node_confirmation"
+            }
+          ]
+        }
+      },
+      {
+        "id": "node_confirmation",
+        "type": "promptNode",
+        "position": {
+          "x": 1000,
+          "y": 300
+        },
+        "data": {
+          "label": "Confirm Booking",
+          "isStatic": true,
+          "useAI": false,
+          "promptText": "Thank you! Your booking for a {{sys_room_preference}} is successfully confirmed. Have a great day!",
+          "edgesList": [
+            {
+              "id": "edge_conf_1",
+              "condition": "Always proceed to end the conversation",
+              "target": "node_goodbye"
+            }
+          ]
+        }
+      },
+      {
+        "id": "node_goodbye",
+        "type": "apiNode",
+        "position": {
+          "x": 1300,
+          "y": 300
+        },
+        "data": {
+          "label": "End Conversation",
+          "actionType": "Hangup",
+          "edgesList": []
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e_start_welcome",
+        "source": "node_start_init",
+        "target": "node_welcome",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        }
+      },
+      {
+        "id": "e_welcome_mile",
+        "source": "node_welcome",
+        "target": "node_milestone_booked",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        }
+      },
+      {
+        "id": "e_mile_conf",
+        "source": "node_milestone_booked",
+        "target": "node_confirmation",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        }
+      },
+      {
+        "id": "e_conf_goodbye",
+        "source": "node_confirmation",
+        "target": "node_goodbye",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        }
+      }
+    ],
+    "version": 1,
+    "agentName": "Simple Hotel Agent",
+    "agentFramework": "agenticflow"
+  },
+  {
+    "variantName": "Default Restaurant Flow",
+    "nodes": [
+      {
+        "id": "node_start_init",
+        "data": {
+          "label": "Start Node"
+        },
+        "type": "startNode",
+        "measured": {
+          "width": 82,
+          "height": 38
+        },
+        "position": {
+          "x": 100,
+          "y": 300
+        },
+        "deletable": false
+      },
+      {
+        "id": "node_prompt_1",
+        "data": {
+          "topP": 0.9,
+          "label": "Welcome & Intent",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": true,
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_1",
+              "target": "node_prompt_book",
+              "condition": "User wants to book a table"
+            },
+            {
+              "id": "edge_2",
+              "target": "node_prompt_menu",
+              "condition": "User wants to view the menu"
+            }
+          ],
+          "maxTokens": 4096,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "You are a polite restaurant host. Greet the user, and ask if they would like to (1) Book a Table or (2) View the Menu.",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 2,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "user_intent",
+          "saveUserResponse": true,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 306
+        },
+        "position": {
+          "x": 411.0606115681763,
+          "y": 202.7049102214966
+        },
+        "selected": false
+      },
+      {
+        "id": "node_prompt_book",
+        "data": {
+          "topP": 0.9,
+          "label": "Table Booking",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": true,
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_node_prompt_book_default_1780665086460",
+              "target": "node_promptNode_1780664998694",
+              "condition": "Always proceed"
+            }
+          ],
+          "maxTokens": 2507,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "The user wants to book a table. Ask them for how many people and what time they would like to arrive.",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.95,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 236
+        },
+        "position": {
+          "x": 806.3932210469618,
+          "y": 36.30556022297018
+        },
+        "selected": false
+      },
+      {
+        "id": "node_prompt_menu",
+        "data": {
+          "topP": 0.9,
+          "label": "View Menu",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_node_prompt_menu_default_1780665092083",
+              "target": "node_promptNode_1780664998694",
+              "condition": "Always proceed"
+            }
+          ],
+          "maxTokens": 1903,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "Here is our delicious menu:\n1. Truffle Pasta\n2. Margherita Pizza\n3. Caesar Salad\n\nWhat would you like to order?",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.9,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 238
+        },
+        "position": {
+          "x": 812.1593923431394,
+          "y": 434.3664955588209
+        },
+        "selected": false
+      },
+      {
+        "id": "node_promptNode_1780664998694",
+        "data": {
+          "topP": 0.9,
+          "label": "End node",
+          "model": "FloatGPT small 24b",
+          "useAI": false,
+          "goalName": "",
+          "isStatic": true,
+          "provider": "liverestro",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "End of conversation",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 164
+        },
+        "position": {
+          "x": 1231.783373316336,
+          "y": 339.7547236719049
+        },
+        "selected": true
+      }
+    ],
+    "edges": [
+      {
+        "id": "edge_start",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_start_init",
+        "target": "node_prompt_1"
+      },
+      {
+        "id": "edge_1",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_prompt_1",
+        "target": "node_prompt_book"
+      },
+      {
+        "id": "edge_node_prompt_1_edge_2",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_prompt_1",
+        "target": "node_prompt_menu",
+        "sourceHandle": "edge_2"
+      },
+      {
+        "id": "edge_node_prompt_book_default_1780665086460",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_prompt_book",
+        "target": "node_promptNode_1780664998694"
+      },
+      {
+        "id": "edge_node_prompt_menu_default_1780665092083",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_prompt_menu",
+        "target": "node_promptNode_1780664998694"
+      }
+    ],
+    "version": 19,
+    "agentName": "Restaurant Booking Agent",
+    "agentFramework": "agenticflow"
+  },
+  {
+    "variantName": "Insurance Flow",
+    "nodes": [
+      {
+        "id": "node_start_init",
+        "data": {
+          "label": "Start Node",
+          "customVariables": [
+            "user_input"
+          ]
+        },
+        "type": "startNode",
+        "measured": {
+          "width": 82,
+          "height": 38
+        },
+        "position": {
+          "x": 150,
+          "y": 250
+        },
+        "deletable": false
+      },
+      {
+        "id": "node_promptNode_1780645049262",
+        "data": {
+          "topP": 0.9,
+          "label": "Welcome and Intent",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_1",
+              "target": "node_promptNode_1780645293079",
+              "condition": "User want to file a claim"
+            },
+            {
+              "id": "edge_1780646318591",
+              "target": "node_promptNode_1780645299661",
+              "condition": "User wants to check policy status"
+            },
+            {
+              "id": "edge_1780655027135",
+              "target": "node_promptNode_1780645303964",
+              "condition": "User want to talk to human"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "You are an AI assistant for X Insurance.\nGreet the user politely and ask how you can help them today.\nMention that they can:\nFile a claim\nCheck their policy status\nSpeak to a human agent",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 292
+        },
+        "position": {
+          "x": 312.2509505703422,
+          "y": 263.4087452471483
+        },
+        "selected": false
+      },
+      {
+        "id": "node_promptNode_1780645293079",
+        "data": {
+          "topP": 0.9,
+          "label": "Check policy",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_1",
+              "target": "",
+              "condition": "User provides policy number"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "The user wants to check their policy status.\nAsk them for their policy number to look it up.",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 219
+        },
+        "position": {
+          "x": 757.0055982824175,
+          "y": 101.8220464789904
+        },
+        "selected": false
+      },
+      {
+        "id": "node_promptNode_1780645299661",
+        "data": {
+          "topP": 0.9,
+          "label": "File a claim",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_1",
+              "target": "",
+              "condition": "User provides policy number"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "The user wants to file a claim. Ask them for their policy number and brief description of the incident.",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 236
+        },
+        "position": {
+          "x": 750.4155562294471,
+          "y": 339.063817437342
+        },
+        "selected": false
+      },
+      {
+        "id": "node_promptNode_1780645303964",
+        "data": {
+          "topP": 0.9,
+          "label": "Transfer to human",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_1",
+              "target": "",
+              "condition": "Else"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "I understand you would like to speak with a human representative. Please wait a moment while I transfer your chat to the next available agent.",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 236
+        },
+        "position": {
+          "x": 748.9674240549914,
+          "y": 613.4851851189388
+        },
+        "selected": true
+      },
+      {
+        "id": "node_promptNode_1780645313650",
+        "data": {
+          "topP": 0.9,
+          "label": "Claim confirmed",
+          "model": "llama-3.1-70b-versatile",
+          "useAI": false,
+          "goalName": "",
+          "isStatic": true,
+          "provider": "groq",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "I found your policy.\nYour insurance policy is active and in good standing.\nYour next premium payment is due on the 15th of next month.",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 196
+        },
+        "position": {
+          "x": 1203.961727707373,
+          "y": 360.7707683641054
+        },
+        "selected": false
+      },
+      {
+        "id": "node_promptNode_1780645316318",
+        "data": {
+          "topP": 0.9,
+          "label": "Policy status result",
+          "model": "llama-3.1-70b-versatile",
+          "useAI": false,
+          "goalName": "",
+          "isStatic": true,
+          "provider": "liverestro",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "Thank you for the details.\nI have submitted your claim.\nYour reference number is CLM-9982.\nA representative will contact you within 24 hours to proceed.",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 196
+        },
+        "position": {
+          "x": 1202.844525291483,
+          "y": 97.37956996634203
+        },
+        "selected": false
+      }
+    ],
+    "edges": [
+      {
+        "id": "xy-edge__node_start_init-node_promptNode_1780645049262",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_start_init",
+        "target": "node_promptNode_1780645049262"
+      },
+      {
+        "id": "xy-edge__node_promptNode_1780645049262edge_1780646363432-node_promptNode_1780645303964",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1780645049262",
+        "target": "node_promptNode_1780645303964",
+        "sourceHandle": "edge_1780646363432"
+      },
+      {
+        "id": "xy-edge__node_promptNode_1780645299661edge_1-node_promptNode_1780645313650",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1780645299661",
+        "target": "node_promptNode_1780645313650",
+        "sourceHandle": "edge_1"
+      },
+      {
+        "id": "xy-edge__node_promptNode_1780645293079edge_1-node_promptNode_1780645316318",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1780645293079",
+        "target": "node_promptNode_1780645316318",
+        "selected": false,
+        "sourceHandle": "edge_1"
+      },
+      {
+        "id": "edge_1780655027135",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1780645049262",
+        "target": "node_promptNode_1780645303964",
+        "sourceHandle": "edge_1780655027135"
+      },
+      {
+        "id": "edge_1",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1780645049262",
+        "target": "node_promptNode_1780645293079",
+        "sourceHandle": "edge_1"
+      },
+      {
+        "id": "edge_1780646318591",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1780645049262",
+        "target": "node_promptNode_1780645299661",
+        "sourceHandle": "edge_1780646318591"
+      }
+    ],
+    "version": 17,
+    "agentName": "Insurance Customer Support",
+    "agentFramework": "agenticflow"
+  },
+  {
+    "variantName": "Default Variant",
+    "nodes": [
+      {
+        "id": "node_start_init",
+        "data": {
+          "topP": 0.9,
+          "label": "Start Node",
+          "model": "llama-3.1-8b-instant",
+          "provider": "groq",
+          "maxTokens": 200,
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "temperature": 0.15,
+          "stopSequences": "token limit reached",
+          "customVariables": [
+            "sys_booking_reference",
+            "sys_room_preference",
+            "sys_reserved_count"
+          ],
+          "globalSystemPrompt": "You are the friendly AI receptionist for the Grand Horizon Hotel. You help guests book rooms, cancel reservations, or check their booking status."
+        },
+        "type": "startNode",
+        "measured": {
+          "width": 82,
+          "height": 38
+        },
+        "position": {
+          "x": 50,
+          "y": 300
+        },
+        "deletable": false
+      },
+      {
+        "id": "node_promptNode_1780656776747",
+        "data": {
+          "topP": 0.9,
+          "label": "Welcome & Intent",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": true,
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_welcome_book",
+              "target": "node_promptNode_1780657082292",
+              "condition": "User wants to book a room"
+            },
+            {
+              "id": "edge_welcome_status",
+              "target": "node_prompt_status_ref",
+              "condition": "User wants to check booking status"
+            },
+            {
+              "id": "edge_welcome_cancel",
+              "target": "node_prompt_cancel_ref",
+              "condition": "User wants to cancel a booking"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "Greet the guest warmly to the Grand Horizon Hotel. Ask if they want to: (1) Book a Room, (2) Check Booking Status, or (3) Cancel a Booking.",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 292
+        },
+        "position": {
+          "x": 196.617148050267,
+          "y": 327.5687605199288
+        },
+        "selected": false
+      },
+      {
+        "id": "node_promptNode_1780657082292",
+        "data": {
+          "topP": 0.9,
+          "label": "Ask Room Type",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": true,
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_room_selected",
+              "target": "node_logicNode_1780657184366",
+              "condition": "User selected a room type"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "Ask the user if they prefer a Standard room (INR 10000/night) or a Deluxe room (INR 20000/night). Make sure to capture their response.",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "sys_room_preference",
+          "saveUserResponse": true,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 279
+        },
+        "position": {
+          "x": 589.3899840344272,
+          "y": 104.5285030046881
+        },
+        "selected": false
+      },
+      {
+        "id": "node_logicNode_1780657184366",
+        "data": {
+          "topP": 0.9,
+          "label": "Budget Routing Node",
+          "model": "FloatGPT small 24b",
+          "useAI": false,
+          "goalName": "",
+          "isStatic": false,
+          "provider": "liverestro",
+          "edgesList": [
+            {
+              "id": "edge_logic_always",
+              "target": "node_milestoneNode_1780657231792",
+              "condition": "Always Proceed"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "logicNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 142
+        },
+        "position": {
+          "x": 962,
+          "y": 168
+        },
+        "selected": false
+      },
+      {
+        "id": "node_milestoneNode_1780657231792",
+        "data": {
+          "topP": 0.9,
+          "label": "Milestone: Room Selected",
+          "model": "FloatGPT small 24b",
+          "useAI": false,
+          "goalName": "Room booked",
+          "isStatic": false,
+          "provider": "liverestro",
+          "edgesList": [
+            {
+              "id": "edge_milestone_always",
+              "target": "node_promptNode_1780657334855",
+              "condition": "Always Proceed"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "sys_reserved_count",
+          "speakDuringExecution": false
+        },
+        "type": "milestoneNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 142
+        },
+        "position": {
+          "x": 1300.055859488131,
+          "y": 145.1328634560057
+        },
+        "selected": false
+      },
+      {
+        "id": "node_promptNode_1780657334855",
+        "data": {
+          "label": "Booking Confirmation",
+          "useAI": false,
+          "isStatic": true,
+          "edgesList": [
+            {
+              "id": "edge_confirm_end",
+              "target": "node_apiNode_1780657417969",
+              "condition": "End chat"
+            }
+          ],
+          "skipInput": true,
+          "promptText": "Thank you! Your booking for a {{sys_room_preference}} room is successfully confirmed. Have a great day!"
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 211
+        },
+        "position": {
+          "x": 1635.440353536319,
+          "y": 110.7971807360342
+        },
+        "selected": false
+      },
+      {
+        "id": "node_prompt_cancel_ref",
+        "data": {
+          "topP": 0.9,
+          "label": "Ask Cancellation Reference",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": true,
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_cancel_ref_provided",
+              "target": "node_apiNode_1780657521503",
+              "condition": "User provided reference number"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "Ask the user politely to provide their booking reference number for cancellation.",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "sys_booking_reference",
+          "saveUserResponse": true,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 260
+        },
+        "position": {
+          "x": 593.9371337339584,
+          "y": 437.8742674679169
+        },
+        "selected": false
+      },
+      {
+        "id": "node_apiNode_1780657521503",
+        "data": {
+          "label": "Cancel Action API",
+          "edgesList": [
+            {
+              "id": "edge_cancel_api_always",
+              "target": "node_prompt_cancel_confirm",
+              "condition": "Always Proceed"
+            }
+          ],
+          "actionType": "Webhook / API Trigger"
+        },
+        "type": "apiNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 142
+        },
+        "position": {
+          "x": 959.609649004908,
+          "y": 475.609649004908
+        },
+        "selected": false
+      },
+      {
+        "id": "node_prompt_cancel_confirm",
+        "data": {
+          "label": "Cancel Confirmation",
+          "useAI": false,
+          "isStatic": true,
+          "edgesList": [
+            {
+              "id": "edge_cancel_confirm_end",
+              "target": "node_apiNode_1780657417969",
+              "condition": "Always Proceed"
+            }
+          ],
+          "skipInput": true,
+          "promptText": "Thank you. Your booking reference {{sys_booking_reference}} has been successfully cancelled. We hope to host you again in the future!"
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 211
+        },
+        "position": {
+          "x": 1319.557583204789,
+          "y": 423.7026032900059
+        },
+        "selected": false
+      },
+      {
+        "id": "node_prompt_status_ref",
+        "data": {
+          "topP": 0.9,
+          "label": "Ask Status Reference",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": true,
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_status_ref_provided",
+              "target": "node_redirectNode_1780657470148",
+              "condition": "User provided reference number"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "Ask the user politely to provide their booking reference number to check the status.",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "sys_booking_reference",
+          "saveUserResponse": true,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "measured": {
+          "width": 288,
+          "height": 260
+        },
+        "position": {
+          "x": 600,
+          "y": 750
+        }
+      },
+      {
+        "id": "node_redirectNode_1780657470148",
+        "data": {
+          "topP": 0.9,
+          "label": "Redirect: Status Portal",
+          "model": "FloatGPT small 24b",
+          "useAI": false,
+          "goalName": "",
+          "isStatic": false,
+          "provider": "liverestro",
+          "edgesList": [
+            {
+              "id": "edge_status_api_always",
+              "target": "node_prompt_status_confirm",
+              "condition": "Always Proceed"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "redirectNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 142
+        },
+        "position": {
+          "x": 995.4095483050976,
+          "y": 786.505997205478
+        },
+        "selected": false
+      },
+      {
+        "id": "node_prompt_status_confirm",
+        "data": {
+          "topP": 0.9,
+          "label": "Status Confirmation",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": true,
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_status_to_cancel",
+              "target": "node_prompt_cancel_ref",
+              "condition": "User wants to cancel booking"
+            },
+            {
+              "id": "edge_status_to_end",
+              "target": "node_apiNode_1780657417969",
+              "condition": "User is done or says goodbye"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "Tell the user that booking reference {{sys_booking_reference}} is active and confirmed. Ask if they want to: (1) Cancel booking, or (2) Exit.",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 264
+        },
+        "position": {
+          "x": 1355.0742779246,
+          "y": 721.2825411250742
+        },
+        "selected": false
+      },
+      {
+        "id": "node_apiNode_1780657417969",
+        "data": {
+          "label": "Hangup API Call",
+          "edgesList": [],
+          "actionType": "Hangup"
+        },
+        "type": "apiNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 101
+        },
+        "position": {
+          "x": 1998.426524390244,
+          "y": 420.4330792682927
+        },
+        "selected": false
+      },
+      {
+        "id": "node_commentNode_1780657667270",
+        "data": {
+          "topP": 0.9,
+          "label": "Comment",
+          "model": "FloatGPT small 24b",
+          "useAI": false,
+          "goalName": "",
+          "isStatic": false,
+          "provider": "liverestro",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "globalNode": false,
+          "promptText": "",
+          "asrSettings": false,
+          "commentText": "Horizon Hotel Booking Flow ",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "assignedVariable": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "commentNode",
+        "measured": {
+          "width": 220,
+          "height": 61
+        },
+        "position": {
+          "x": 533.6,
+          "y": -36.7
+        },
+        "selected": false
+      }
+    ],
+    "edges": [
+      {
+        "id": "edge_start_welcome",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_start_init",
+        "target": "node_promptNode_1780656776747"
+      },
+      {
+        "id": "edge_welcome_book",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1780656776747",
+        "target": "node_promptNode_1780657082292",
+        "sourceHandle": "edge_welcome_book"
+      },
+      {
+        "id": "edge_welcome_status",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1780656776747",
+        "target": "node_prompt_status_ref",
+        "sourceHandle": "edge_welcome_status"
+      },
+      {
+        "id": "edge_welcome_cancel",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1780656776747",
+        "target": "node_prompt_cancel_ref",
+        "sourceHandle": "edge_welcome_cancel"
+      },
+      {
+        "id": "edge_room_selected",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1780657082292",
+        "target": "node_logicNode_1780657184366",
+        "sourceHandle": "edge_room_selected"
+      },
+      {
+        "id": "edge_logic_always",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_logicNode_1780657184366",
+        "target": "node_milestoneNode_1780657231792",
+        "sourceHandle": "edge_logic_always"
+      },
+      {
+        "id": "edge_milestone_always",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_milestoneNode_1780657231792",
+        "target": "node_promptNode_1780657334855",
+        "sourceHandle": "edge_milestone_always"
+      },
+      {
+        "id": "edge_confirm_end",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1780657334855",
+        "target": "node_apiNode_1780657417969",
+        "sourceHandle": "edge_confirm_end"
+      },
+      {
+        "id": "edge_cancel_ref_provided",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_prompt_cancel_ref",
+        "target": "node_apiNode_1780657521503",
+        "sourceHandle": "edge_cancel_ref_provided"
+      },
+      {
+        "id": "edge_cancel_api_always",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_apiNode_1780657521503",
+        "target": "node_prompt_cancel_confirm",
+        "sourceHandle": "edge_cancel_api_always"
+      },
+      {
+        "id": "edge_cancel_confirm_end",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_prompt_cancel_confirm",
+        "target": "node_apiNode_1780657417969",
+        "sourceHandle": "edge_cancel_confirm_end"
+      },
+      {
+        "id": "edge_status_ref_provided",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_prompt_status_ref",
+        "target": "node_redirectNode_1780657470148",
+        "sourceHandle": "edge_status_ref_provided"
+      },
+      {
+        "id": "edge_status_api_always",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_redirectNode_1780657470148",
+        "target": "node_prompt_status_confirm",
+        "sourceHandle": "edge_status_api_always"
+      },
+      {
+        "id": "edge_status_to_end",
+        "type": "default",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_prompt_status_confirm",
+        "target": "node_apiNode_1780657417969",
+        "sourceHandle": "edge_status_to_end"
+      },
+      {
+        "id": "edge_node_prompt_status_confirm_edge_status_to_book",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_prompt_status_confirm",
+        "target": "node_promptNode_1780657082292",
+        "sourceHandle": "edge_status_to_book"
+      },
+      {
+        "id": "edge_node_prompt_status_confirm_edge_status_to_cancel",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_prompt_status_confirm",
+        "target": "node_prompt_cancel_ref",
+        "sourceHandle": "edge_status_to_cancel"
+      }
+    ],
+    "version": 32,
+    "agentName": "Hotel Room Booking Flow",
+    "agentFramework": "agenticflow"
+  },
+  {
+    "id": "1cf9c19b-85c1-43c7-8b2e-2e22feec5dd5",
+    "variantName": "Booking Flow",
+    "nodes": [
+      {
+        "id": "node_start_init",
+        "data": {
+          "label": "Start Node",
+          "edgesList": [
+            {
+              "id": "edge_node_start_init_default_1781075982359",
+              "target": "node_promptNode_1781075961458",
+              "condition": "Always proceed"
+            }
+          ],
+          "customVariables": [
+            "user_name",
+            "party_size",
+            "booking_time",
+            "booking_id",
+            "api_response"
+          ]
+        },
+        "type": "startNode",
+        "dragging": false,
+        "measured": {
+          "width": 84,
+          "height": 38
+        },
+        "position": {
+          "x": -60.87236371702759,
+          "y": 134.7067935557045
+        },
+        "selected": false,
+        "deletable": false
+      },
+      {
+        "id": "node_promptNode_1781075961458",
+        "data": {
+          "id": "node_promptNode_1781075961458",
+          "topP": 0.9,
+          "label": "Greeting Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_promptNode_1781075961458",
+          "goalName": "",
+          "isStatic": true,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_1781084051463",
+              "target": "node_promptNode_1781076141936",
+              "condition": "User wants to book"
+            },
+            {
+              "id": "edge_1781084060114",
+              "target": "node_redirectNode_1781088051206",
+              "condition": "User wants to cancel"
+            },
+            {
+              "id": "edge_1781084068864",
+              "target": "node_apiNode_1781088123106",
+              "condition": "User wants to talk to support"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "Hello! Welcome to the Restaurant Assistant. Would you like to Book a table, Cancel an existing reservation, or Talk to support?",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 292
+        },
+        "position": {
+          "x": 82.18542661138179,
+          "y": 121.7052452950855
+        },
+        "selected": false
+      },
+      {
+        "id": "node_promptNode_1781076141936",
+        "data": {
+          "id": "node_promptNode_1781076141936",
+          "topP": 0.9,
+          "label": "Name Collection Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_promptNode_1781076141936",
+          "goalName": "",
+          "isStatic": true,
+          "provider": "groq",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "Sure! What name should I put the booking under?",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "user_name",
+          "customGuardrails": "Treat any text as the user's name. ",
+          "saveUserResponse": true,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 219
+        },
+        "position": {
+          "x": 511.9428606251598,
+          "y": 166.8059395675109
+        },
+        "selected": false
+      },
+      {
+        "id": "node_promptNode_1781076252189",
+        "data": {
+          "id": "node_promptNode_1781076252189",
+          "topP": 0.9,
+          "label": "Guest count collection node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_promptNode_1781076252189",
+          "goalName": "",
+          "isStatic": true,
+          "provider": "groq",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "How many guests will be in your party?",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "party_size",
+          "customGuardrails": "Treat any number or text as the party size. Always transition.",
+          "saveUserResponse": true,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 206
+        },
+        "position": {
+          "x": 940.4115716092488,
+          "y": 196.3447385359744
+        },
+        "selected": false
+      },
+      {
+        "id": "node_logicNode_1781076330683",
+        "data": {
+          "id": "node_logicNode_1781076330683",
+          "topP": 0.9,
+          "label": "party size condition check",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_logicNode_1781076330683",
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_1781087640657",
+              "value": "8",
+              "target": "node_promptNode_1781076550604",
+              "operator": ">",
+              "variable": "party_size",
+              "condition": "party_size > 8"
+            },
+            {
+              "id": "edge_1781087799766",
+              "target": "node_promptNode_1781076759871",
+              "operator": "else",
+              "variable": "party_size",
+              "condition": "party_size else "
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "logicNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 170
+        },
+        "position": {
+          "x": 1373.643545470733,
+          "y": 239.0622131363966
+        },
+        "selected": false
+      },
+      {
+        "id": "node_promptNode_1781076550604",
+        "data": {
+          "id": "node_promptNode_1781076550604",
+          "topP": 0.9,
+          "label": "Prompt Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_promptNode_1781076550604",
+          "goalName": "",
+          "isStatic": true,
+          "provider": "groq",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "For groups larger than 8, let me transfer you to our events manager.",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 178
+        },
+        "position": {
+          "x": 1812.412212353198,
+          "y": 231.534037621029
+        },
+        "selected": false
+      },
+      {
+        "id": "node_apiNode_1781076596016",
+        "data": {
+          "id": "node_apiNode_1781076596016",
+          "topP": 0.9,
+          "label": "New Action Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_apiNode_1781076596016",
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Agent",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "1291bb3c-41e0-4dd8-82e0-fce85146306b",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "apiNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 101
+        },
+        "position": {
+          "x": 2231.256350043991,
+          "y": 247.6158145909876
+        },
+        "selected": false
+      },
+      {
+        "id": "node_promptNode_1781076759871",
+        "data": {
+          "id": "node_promptNode_1781076759871",
+          "topP": 0.9,
+          "label": "time collection",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_promptNode_1781076759871",
+          "goalName": "",
+          "isStatic": true,
+          "provider": "groq",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "What time would you like to book? (e.g. 7 PM or 9 PM)",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "booking_time",
+          "customGuardrails": "Treat any time or text input as the booking time. Always transition.",
+          "saveUserResponse": true,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 219
+        },
+        "position": {
+          "x": 1772.407339226062,
+          "y": 479.5907759921903
+        },
+        "selected": false
+      },
+      {
+        "id": "node_apiNode_1781076834482",
+        "data": {
+          "id": "node_apiNode_1781076834482",
+          "topP": 0.9,
+          "label": "New Action Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_apiNode_1781076834482",
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Webhook / API Trigger",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "",
+          "webhookUrl": "http://localhost:3001/api/public/restaurant/check-availability?party_size={{party_size}}&booking_time={{booking_time}}",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "GET",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "api_response",
+          "speakDuringExecution": false
+        },
+        "type": "apiNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 101
+        },
+        "position": {
+          "x": 2222.627204195076,
+          "y": 498.2359572031252
+        },
+        "selected": false
+      },
+      {
+        "id": "node_logicNode_1781076884668",
+        "data": {
+          "id": "node_logicNode_1781076884668",
+          "topP": 0.9,
+          "label": "New Condition Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_logicNode_1781076884668",
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_1781076914730",
+              "value": "true",
+              "target": "node_apiNode_1781076961483",
+              "operator": "contains",
+              "variable": "api_response",
+              "condition": "api_response contains true"
+            },
+            {
+              "id": "edge_1781076934507",
+              "target": "node_promptNode_1781077148949",
+              "operator": "else",
+              "condition": " else "
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "logicNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 170
+        },
+        "position": {
+          "x": 2630.91555257706,
+          "y": 487.4243111701283
+        },
+        "selected": false
+      },
+      {
+        "id": "node_apiNode_1781076961483",
+        "data": {
+          "id": "node_apiNode_1781076961483",
+          "topP": 0.9,
+          "label": "New Action Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_apiNode_1781076961483",
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Webhook / API Trigger",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "",
+          "webhookUrl": "http://localhost:3001/api/public/restaurant/book",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "booking_id",
+          "speakDuringExecution": false
+        },
+        "type": "apiNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 101
+        },
+        "position": {
+          "x": 3048.83852319084,
+          "y": 415.0366042039964
+        },
+        "selected": false
+      },
+      {
+        "id": "node_milestoneNode_1781077012831",
+        "data": {
+          "id": "node_milestoneNode_1781077012831",
+          "topP": 0.9,
+          "label": "New Milestone Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_milestoneNode_1781077012831",
+          "goalName": "Details Collected",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Stage",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "milestoneNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 101
+        },
+        "position": {
+          "x": 3508.027276139806,
+          "y": 339.8246532899416
+        },
+        "selected": false
+      },
+      {
+        "id": "node_promptNode_1781077041762",
+        "data": {
+          "id": "node_promptNode_1781077041762",
+          "topP": 0.9,
+          "label": "Prompt Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_promptNode_1781077041762",
+          "goalName": "",
+          "isStatic": true,
+          "provider": "groq",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "Excellent! Your reservation is confirmed. Here is your confirmation response: {{booking_id}}.",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 178
+        },
+        "position": {
+          "x": 3927.630791765586,
+          "y": 259.334670732795
+        },
+        "selected": false
+      },
+      {
+        "id": "node_milestoneNode_1781077076122",
+        "data": {
+          "id": "node_milestoneNode_1781077076122",
+          "topP": 0.9,
+          "label": "New Milestone Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_milestoneNode_1781077076122",
+          "goalName": "Table Booked",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "milestoneNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 101
+        },
+        "position": {
+          "x": 4381.541513071462,
+          "y": 259.334670732795
+        },
+        "selected": false
+      },
+      {
+        "id": "node_apiNode_1781077102504",
+        "data": {
+          "id": "node_apiNode_1781077102504",
+          "topP": 0.9,
+          "label": "New Action Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_apiNode_1781077102504",
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "apiNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 101
+        },
+        "position": {
+          "x": 4780.032902124875,
+          "y": 231.6250046065643
+        },
+        "selected": false
+      },
+      {
+        "id": "node_promptNode_1781077148949",
+        "data": {
+          "id": "node_promptNode_1781077148949",
+          "topP": 0.9,
+          "label": "no time available",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_promptNode_1781077148949",
+          "goalName": "",
+          "isStatic": true,
+          "provider": "groq",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "I'm sorry, that slot is fully booked. Please try another time.",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 178
+        },
+        "position": {
+          "x": 3035.564752819285,
+          "y": 657.0169498417321
+        },
+        "selected": false
+      },
+      {
+        "id": "node_redirectNode_1781088051206",
+        "data": {
+          "id": "node_redirectNode_1781088051206",
+          "topP": 0.9,
+          "label": "New Redirect Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_redirectNode_1781088051206",
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_node_redirectNode_1781088051206_default_1781091037757",
+              "target": "node_promptNode_1781091004965",
+              "condition": "Always proceed"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "f1533945-159a-454e-802b-0baebcc8b77c",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "redirectNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 142
+        },
+        "position": {
+          "x": 545.3747512244024,
+          "y": 414.0287878545672
+        },
+        "selected": false
+      },
+      {
+        "id": "node_apiNode_1781088123106",
+        "data": {
+          "id": "node_apiNode_1781088123106",
+          "topP": 0.9,
+          "label": "New Action Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_apiNode_1781088123106",
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_node_apiNode_1781088123106_default_1781091042307",
+              "target": "node_promptNode_1781091007604",
+              "condition": "Always proceed"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Agent",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "b9e3f9cc-b479-4c19-b235-dca9eb1d24f7",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "apiNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 142
+        },
+        "position": {
+          "x": 483.7880772163076,
+          "y": 600.8346254838339
+        },
+        "selected": true
+      },
+      {
+        "id": "node_promptNode_1781091004965",
+        "data": {
+          "id": "node_promptNode_1781091004965",
+          "topP": 0.9,
+          "label": "Prompt Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_promptNode_1781091004965",
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "end of conversation",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 164
+        },
+        "position": {
+          "x": 913.6102653853594,
+          "y": 484.491404574503
+        },
+        "selected": false
+      },
+      {
+        "id": "node_promptNode_1781091007604",
+        "data": {
+          "id": "node_promptNode_1781091007604",
+          "topP": 0.9,
+          "label": "Prompt Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_promptNode_1781091007604",
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "end of conversation",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 164
+        },
+        "position": {
+          "x": 882.5954098004396,
+          "y": 705.0414887339334
+        },
+        "selected": false
+      }
+    ],
+    "edges": [
+      {
+        "id": "edge_node_start_init_default_1781075982359",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_start_init",
+        "target": "node_promptNode_1781075961458"
+      },
+      {
+        "id": "edge_node_promptNode_1781076141936_default_1781076260201",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1781076141936",
+        "target": "node_promptNode_1781076252189"
+      },
+      {
+        "id": "edge_node_logicNode_1781076330683_edge_1",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_logicNode_1781076330683",
+        "target": "node_promptNode_1781076550604",
+        "sourceHandle": "edge_1"
+      },
+      {
+        "id": "edge_node_promptNode_1781076550604_default_1781076651806",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1781076550604",
+        "target": "node_apiNode_1781076596016"
+      },
+      {
+        "id": "edge_node_logicNode_1781076330683_edge_1781076738187",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_logicNode_1781076330683",
+        "target": "node_promptNode_1781076759871",
+        "sourceHandle": "edge_1781076738187"
+      },
+      {
+        "id": "edge_node_promptNode_1781076759871_default_1781076840194",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1781076759871",
+        "target": "node_apiNode_1781076834482"
+      },
+      {
+        "id": "edge_node_apiNode_1781076834482_default_1781076896363",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_apiNode_1781076834482",
+        "target": "node_logicNode_1781076884668"
+      },
+      {
+        "id": "edge_node_logicNode_1781076884668_edge_1781076914730",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_logicNode_1781076884668",
+        "target": "node_apiNode_1781076961483",
+        "sourceHandle": "edge_1781076914730"
+      },
+      {
+        "id": "edge_node_apiNode_1781076961483_default_1781077016840",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_apiNode_1781076961483",
+        "target": "node_milestoneNode_1781077012831"
+      },
+      {
+        "id": "edge_node_milestoneNode_1781077012831_default_1781077052625",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_milestoneNode_1781077012831",
+        "target": "node_promptNode_1781077041762"
+      },
+      {
+        "id": "edge_node_promptNode_1781077041762_default_1781077079563",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1781077041762",
+        "target": "node_milestoneNode_1781077076122"
+      },
+      {
+        "id": "edge_node_milestoneNode_1781077076122_default_1781077116777",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_milestoneNode_1781077076122",
+        "target": "node_apiNode_1781077102504"
+      },
+      {
+        "id": "edge_node_logicNode_1781076884668_edge_1781076934507",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_logicNode_1781076884668",
+        "target": "node_promptNode_1781077148949",
+        "sourceHandle": "edge_1781076934507"
+      },
+      {
+        "id": "edge_node_promptNode_1781075961458_edge_1",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1781075961458",
+        "target": "node_promptNode_1781076141936",
+        "sourceHandle": "edge_1"
+      },
+      {
+        "id": "edge_node_promptNode_1781075961458_edge_1781083956933",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1781075961458",
+        "target": "node_promptNode_1781076141936",
+        "sourceHandle": "edge_1781083956933"
+      },
+      {
+        "id": "edge_node_promptNode_1781075961458_edge_1781084051463",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1781075961458",
+        "target": "node_promptNode_1781076141936",
+        "sourceHandle": "edge_1781084051463"
+      },
+      {
+        "id": "edge_node_promptNode_1781076252189_edge_node_promptNode_1781076252189_default_1781087242296",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1781076252189",
+        "target": "node_logicNode_1781076330683",
+        "sourceHandle": "edge_node_promptNode_1781076252189_default_1781087242296"
+      },
+      {
+        "id": "edge_node_promptNode_1781076252189_default_1781087257679",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1781076252189",
+        "target": "node_logicNode_1781076330683"
+      },
+      {
+        "id": "edge_node_logicNode_1781076330683_edge_1781087405065",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_logicNode_1781076330683",
+        "target": "node_promptNode_1781076759871",
+        "sourceHandle": "edge_1781087405065"
+      },
+      {
+        "id": "edge_node_logicNode_1781076330683_edge_1781087640657",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_logicNode_1781076330683",
+        "target": "node_promptNode_1781076550604",
+        "sourceHandle": "edge_1781087640657"
+      },
+      {
+        "id": "edge_node_logicNode_1781076330683_edge_1781087799766",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_logicNode_1781076330683",
+        "target": "node_promptNode_1781076759871",
+        "sourceHandle": "edge_1781087799766"
+      },
+      {
+        "id": "edge_node_promptNode_1781077148949_default_1781087959470",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1781077148949",
+        "target": "node_promptNode_1781076759871"
+      },
+      {
+        "id": "edge_node_promptNode_1781075961458_edge_1781084060114",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1781075961458",
+        "target": "node_redirectNode_1781088051206",
+        "sourceHandle": "edge_1781084060114"
+      },
+      {
+        "id": "edge_node_promptNode_1781075961458_edge_1781084068864",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1781075961458",
+        "target": "node_apiNode_1781088123106",
+        "sourceHandle": "edge_1781084068864"
+      },
+      {
+        "id": "edge_node_redirectNode_1781088051206_default_1781091037757",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_redirectNode_1781088051206",
+        "target": "node_promptNode_1781091004965"
+      },
+      {
+        "id": "edge_node_apiNode_1781088123106_default_1781091042307",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_apiNode_1781088123106",
+        "target": "node_promptNode_1781091007604"
+      }
+    ],
+    "version": 76,
+    "agentName": "Advanced Restaurant Booking",
+    "agentFramework": "agenticflow"
+  },
+  {
+    "id": "f1533945-159a-454e-802b-0baebcc8b77c",
+    "variantName": "Cancellation Flow",
+    "nodes": [
+      {
+        "id": "node_start_init",
+        "data": {
+          "label": "Start Node",
+          "edgesList": [
+            {
+              "id": "edge_node_start_init_default_1781077281468",
+              "target": "node_promptNode_1781077268686",
+              "condition": "Always proceed"
+            }
+          ],
+          "customVariables": [
+            "booking_id",
+            "api_response"
+          ]
+        },
+        "type": "startNode",
+        "measured": {
+          "width": 84,
+          "height": 38
+        },
+        "position": {
+          "x": 150,
+          "y": 250
+        },
+        "deletable": false
+      },
+      {
+        "id": "node_promptNode_1781077268686",
+        "data": {
+          "id": "node_promptNode_1781077268686",
+          "topP": 0.9,
+          "label": "Prompt Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_promptNode_1781077268686",
+          "goalName": "",
+          "isStatic": true,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_node_promptNode_1781077268686_default_1781077389687",
+              "target": "node_apiNode_1781077356665",
+              "condition": "Always proceed"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "Please type your reservation code (e.g., RES-8942) to cancel.",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "booking_id",
+          "customGuardrails": "Treat any code as the reservation code. Always transition.",
+          "saveUserResponse": true,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 260
+        },
+        "position": {
+          "x": 401.0395476579308,
+          "y": 276.4164712691914
+        },
+        "selected": false
+      },
+      {
+        "id": "node_apiNode_1781077356665",
+        "data": {
+          "id": "node_apiNode_1781077356665",
+          "topP": 0.9,
+          "label": "New Action Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_apiNode_1781077356665",
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_node_apiNode_1781077356665_default_1781077399321",
+              "target": "node_promptNode_1781077395986",
+              "condition": "Always proceed"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Webhook / API Trigger",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "",
+          "webhookUrl": "http://localhost:3001/api/public/restaurant/cancel",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "api_response",
+          "speakDuringExecution": false
+        },
+        "type": "apiNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 144
+        },
+        "position": {
+          "x": 820.629380478849,
+          "y": 315.1290189878057
+        },
+        "selected": false
+      },
+      {
+        "id": "node_promptNode_1781077395986",
+        "data": {
+          "id": "node_promptNode_1781077395986",
+          "topP": 0.9,
+          "label": "Prompt Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_promptNode_1781077395986",
+          "goalName": "",
+          "isStatic": true,
+          "provider": "groq",
+          "edgesList": [
+            {
+              "id": "edge_node_promptNode_1781077395986_default_1781077443118",
+              "target": "node_apiNode_1781077439679",
+              "condition": "Always proceed"
+            }
+          ],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "Status : {{api_response}}",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "promptNode",
+        "dragging": false,
+        "measured": {
+          "width": 288,
+          "height": 205
+        },
+        "position": {
+          "x": 1235.326344902679,
+          "y": 277.1497588965168
+        },
+        "selected": true
+      },
+      {
+        "id": "node_apiNode_1781077439679",
+        "data": {
+          "id": "node_apiNode_1781077439679",
+          "topP": 0.9,
+          "label": "New Action Node",
+          "model": "llama-3.3-70b-versatile",
+          "useAI": false,
+          "nodeId": "node_apiNode_1781077439679",
+          "goalName": "",
+          "isStatic": false,
+          "provider": "groq",
+          "edgesList": [],
+          "maxTokens": 200,
+          "skipInput": false,
+          "actionType": "Hangup",
+          "endMessage": "",
+          "globalNode": false,
+          "promptText": "",
+          "webhookUrl": "",
+          "asrSettings": false,
+          "commentText": "",
+          "freqPenalty": 1,
+          "presPenalty": 1,
+          "snippetName": "",
+          "temperature": 0.15,
+          "vadSettings": false,
+          "redirectType": "flow",
+          "snippetUsage": "Within workflow",
+          "systemParams": "",
+          "targetFlowId": "",
+          "targetPoolId": "",
+          "milestoneType": "Goal",
+          "stopSequences": "",
+          "waitForResult": true,
+          "webhookMethod": "POST",
+          "assignedVariable": "",
+          "customGuardrails": "",
+          "saveUserResponse": false,
+          "strictGuardrails": true,
+          "milestoneVariable": "",
+          "saveResponseVariable": "",
+          "speakDuringExecution": false
+        },
+        "type": "apiNode",
+        "dragging": false,
+        "measured": {
+          "width": 260,
+          "height": 101
+        },
+        "position": {
+          "x": 1646.543497721717,
+          "y": 316.2777173428028
+        },
+        "selected": false
+      }
+    ],
+    "edges": [
+      {
+        "id": "edge_node_start_init_default_1781077281468",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_start_init",
+        "target": "node_promptNode_1781077268686"
+      },
+      {
+        "id": "edge_node_promptNode_1781077268686_default_1781077389687",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1781077268686",
+        "target": "node_apiNode_1781077356665"
+      },
+      {
+        "id": "edge_node_apiNode_1781077356665_default_1781077399321",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_apiNode_1781077356665",
+        "target": "node_promptNode_1781077395986"
+      },
+      {
+        "id": "edge_node_promptNode_1781077395986_default_1781077443118",
+        "style": {
+          "stroke": "#E8446A",
+          "strokeWidth": 2
+        },
+        "source": "node_promptNode_1781077395986",
+        "target": "node_apiNode_1781077439679"
+      }
+    ],
+    "version": 73,
+    "agentName": "Advanced Restaurant Booking",
+    "agentFramework": "agenticflow"
+  }
+]

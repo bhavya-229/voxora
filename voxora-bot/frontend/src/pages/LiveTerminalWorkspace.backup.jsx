@@ -1,0 +1,820 @@
+import React, { useState, useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
+import { 
+  Bot, Headphones, LogOut, Settings, Clock, UserCheck, 
+  ChevronRight, Send, ArrowLeft, RefreshCcw, Plus, Trash2, X, AlertOctagon,
+  Mic, MicOff
+} from "lucide-react";
+import API from "../utils/apiClient";
+import { io } from "socket.io-client";
+import { useVoiceEngine } from "../hooks/useVoiceEngine"; 
+
+export default function LiveTerminalWorkspace() {
+  const navigate = useNavigate();
+  const [pools, setPools] = useState([]);
+  const [activePoolId, setActivePoolId] = useState(null);
+  const [incomingSessions, setIncomingSessions] = useState([]);
+  const [activeSession, setActiveSession] = useState(null);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [agentReplyText, setAgentReplyText] = useState("");
+  
+  // ── AGENT POOL CREATION MODAL STATES ──
+  const [isPoolModalOpen, setIsPoolModalOpen] = useState(false);
+  const [newPoolName, setNewPoolName] = useState("");
+  const [isCreatingPool, setIsCreatingPool] = useState(false);
+
+  const chatEndRef = useRef(null);
+  const poolingIntervalRef = useRef(null);
+  const socketRef = useRef(null);
+  const activeSessionRef = useRef(null);
+  const knownSessionIdsRef = useRef(new Set());
+  const ringerAudioContextRef = useRef(null);
+  const activeRingerSourceRef = useRef(null);
+
+  // 🎙️ Connect centralized speech driver tools
+  const audio = useVoiceEngine({ lang: 'en-US', rate: 1.0, pitch: 1.0, agentId: activeSession?.agentId });
+
+  useEffect(() => {
+    activeSessionRef.current = activeSession;
+  }, [activeSession]);
+
+  // ── Document Title Notification Dot Updater ──
+  useEffect(() => {
+    const queueCount = incomingSessions.filter(s => s.status !== 'completed' && s.status !== 'closed' && s.status !== 'agent_connected').length;
+    if (queueCount > 0) {
+      document.title = `🟡 (${queueCount}) Live Support Console`;
+    } else {
+      document.title = "Live Support Console";
+    }
+  }, [incomingSessions]);
+
+  // ── Sound Synthesizer Functions (Web Audio API) ──
+  const playBeepSound = () => {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(880, ctx.currentTime); // High pitch notification beep
+      gain.gain.setValueAtTime(0.1, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.3);
+    } catch (e) {
+      console.warn("Audio Context blocked by browser autoplay policy:", e);
+    }
+  };
+
+  const startRinger = () => {
+    if (activeRingerSourceRef.current) return;
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      ringerAudioContextRef.current = ctx;
+
+      // Create a double-tone oscillator for telephone ring sound
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const gainNode = ctx.createGain();
+      
+      osc1.type = "sine";
+      osc1.frequency.value = 440;
+      osc2.type = "sine";
+      osc2.frequency.value = 480;
+
+      gainNode.gain.setValueAtTime(0, ctx.currentTime);
+
+      osc1.connect(gainNode);
+      osc2.connect(gainNode);
+      gainNode.connect(ctx.destination);
+
+      osc1.start();
+      osc2.start();
+
+      // Ringing cadence function: 1.5s ring, 2s silence
+      const playCadence = () => {
+        if (!ringerAudioContextRef.current) return;
+        const now = ctx.currentTime;
+        gainNode.gain.setValueAtTime(0.08, now);
+        gainNode.gain.setValueAtTime(0, now + 1.2);
+      };
+
+      playCadence();
+      const intervalId = setInterval(() => {
+        if (ringerAudioContextRef.current) {
+          playCadence();
+        } else {
+          clearInterval(intervalId);
+        }
+      }, 3000);
+
+      activeRingerSourceRef.current = {
+        stop: () => {
+          clearInterval(intervalId);
+          try {
+            osc1.stop();
+            osc2.stop();
+            ctx.close();
+          } catch(e){}
+        }
+      };
+    } catch (e) {
+      console.warn("Audio Context blocked by browser autoplay policy:", e);
+    }
+  };
+
+  const stopRinger = () => {
+    if (activeRingerSourceRef.current) {
+      activeRingerSourceRef.current.stop();
+      activeRingerSourceRef.current = null;
+    }
+    ringerAudioContextRef.current = null;
+  };
+
+  // Stop ringer when call is selected/taken over
+  useEffect(() => {
+    if (activeSession && activeSession.status === 'agent_connected') {
+      stopRinger();
+    }
+  }, [activeSession]);
+
+  // Clean up ringer on unmount
+  useEffect(() => {
+    return () => stopRinger();
+  }, []);
+
+  // ── 🎙️ AUTOMATED OPERATOR HANDS-FREE VOICE WAKE-UP LOOP ──
+  useEffect(() => {
+    // Microphone capture loop only turns on if mic switch is actively engaged
+    if (activeSession?.status === 'agent_connected' && audio.voiceModeActive && !audio.isListening) {
+      const wakeTimer = setTimeout(() => {
+        console.log("🎙️ Operator Voice Loop active. Resuming microphone stream...");
+        audio.startListening((transcript) => {
+          
+          if (transcript && transcript.trim().split(/\s+/).length >= 2) {
+            handleDirectVoiceSubmission(transcript.trim());
+          } else {
+            console.log("🧼 Dropped minor microphone noise artifact.");
+          }
+
+        });
+      }, 400);
+
+      return () => clearTimeout(wakeTimer);
+    }
+  }, [activeSession?.status, audio.voiceModeActive, audio.isListening]);
+
+  // 1. Initialize Real-time Sockets and Pools Layout on Mount
+  useEffect(() => {
+    fetchAgentPools();
+
+    const currentHost = window.location.hostname; 
+    const currentProtocol = window.location.protocol; 
+    const wsTargetServer = `${currentProtocol}//${currentHost}:3001`;
+
+    console.log(`📡 Spawning Core Operator WS Link Target: ${wsTargetServer}`);
+    
+    socketRef.current = io(wsTargetServer, { 
+      withCredentials: true,
+      transports: ['websocket', 'polling']
+    });
+
+    // ── 🟢 REAL-TIME MSG INTERCEPT ROUTER ──
+    socketRef.current.on("incoming_chat_message", (msg) => {
+      console.log("📥 [WS Message Received] Raw Payload arriving:", msg);
+      const currentSession = activeSessionRef.current;
+      
+      if (!currentSession) return;
+
+      if (!msg.sessionId || String(msg.sessionId).toLowerCase() === String(currentSession.id).toLowerCase()) {
+        const resolvedRole = msg.role || msg.from || 'user';
+
+        setChatMessages(prev => [
+          ...prev, 
+          { 
+            role: resolvedRole, 
+            content: msg.content, 
+            sent_at: msg.sent_at || new Date().toISOString() 
+          }
+        ]);
+
+        // 💡 HYBRID AUDIO FIX: Speak aloud ANY client message arriving while connected,
+        // completely bypassing whether the agent's outgoing mic toggle is on or off!
+        const isClientMsg = resolvedRole === 'user' || resolvedRole === 'client' || resolvedRole === 'customer';
+        if (currentSession.status === 'agent_connected' && isClientMsg) {
+          console.log("🔊 Global Terminal Audio Speaker reading out customer text: ", msg.content);
+          audio.speak(msg.content);
+        }
+      }
+    });
+
+    // ── 💡 REAL-TIME TERMINATION HOOK ──
+    socketRef.current.on("session_terminated", ({ sessionId }) => {
+      const currentSession = activeSessionRef.current;
+      if (currentSession && String(sessionId).toLowerCase() === String(currentSession.id).toLowerCase()) {
+        setChatMessages(prev => [...prev, { role: 'system', content: "🚨 The user has closed the chat window or left the session.", sent_at: new Date().toISOString() }]);
+        setActiveSession(prev => prev ? { ...prev, status: 'completed' } : null);
+        audio.silence();
+        audio.stopListening();
+        audio.setVoiceModeActive(false);
+      }
+      fetchIncomingQueues();
+    });
+
+    return () => {
+      clearInterval(poolingIntervalRef.current);
+      if (socketRef.current) {
+        socketRef.current.off("incoming_chat_message");
+        socketRef.current.off("session_terminated");
+        socketRef.current.disconnect();
+      }
+    };
+  }, []);
+
+  // 2. Queue List Monitor: Runs background polling clock
+  useEffect(() => {
+    clearInterval(poolingIntervalRef.current);
+    if (!activePoolId) return;
+
+    fetchIncomingQueues();
+
+    poolingIntervalRef.current = setInterval(() => {
+      fetchIncomingQueues();
+    }, 4000);
+
+    return () => clearInterval(poolingIntervalRef.current);
+  }, [activePoolId, activeSession?.id, activeSession?.status]);
+
+  // 3. Room Alignment Watcher
+  useEffect(() => {
+    if (activeSession && socketRef.current) {
+      fetchChatMessages(); 
+      socketRef.current.emit("join_session", { sessionId: activeSession.id });
+    }
+  }, [activeSession?.id]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatMessages]);
+
+  const fetchAgentPools = async () => {
+    try {
+      const res = await API.get("/livechat/pools");
+      const data = res.data || [];
+      setPools(data);
+      if (data.length > 0) {
+        setActivePoolId(data[0].id); 
+      }
+    } catch (err) {
+      console.error("Agent pool lookup error:", err);
+    }
+  };
+
+  const fetchIncomingQueues = async () => {
+    if (!activePoolId) return;
+    try {
+      const res = await API.get(`/livechat/sessions?poolId=${activePoolId}`);
+      const sessions = res.data || [];
+      setIncomingSessions(sessions);
+      
+      // Determine if there are new sessions to sound alerts
+      let hasNewVoice = false;
+      let hasNewChat = false;
+
+      sessions.forEach(session => {
+        if (session.status !== 'completed' && session.status !== 'closed' && session.status !== 'agent_connected') {
+          if (!knownSessionIdsRef.current.has(session.id)) {
+            knownSessionIdsRef.current.add(session.id);
+            if (session.channel === 'voice') {
+              hasNewVoice = true;
+            } else {
+              hasNewChat = true;
+            }
+          }
+        }
+      });
+
+      // Sound alerts
+      if (hasNewVoice) {
+        startRinger();
+      } else if (hasNewChat) {
+        playBeepSound();
+      }
+
+      // If ringer is playing, but all voice sessions in queue are handled or closed, stop it
+      const unresolvedVoiceSessions = sessions.filter(s => s.channel === 'voice' && s.status !== 'completed' && s.status !== 'closed' && s.status !== 'agent_connected');
+      if (unresolvedVoiceSessions.length === 0) {
+        stopRinger();
+      }
+      
+      if (activeSessionRef.current) {
+        const matchingSession = sessions.find(s => s.id === activeSessionRef.current.id);
+        if (matchingSession && matchingSession.status !== activeSessionRef.current.status) {
+          setActiveSession(matchingSession);
+        }
+      }
+    } catch (err) {
+      console.error("Queue trace synchronization dropped:", err);
+    }
+  };
+
+  const fetchChatMessages = async () => {
+    if (!activeSession) return;
+    try {
+      const res = await API.get(`/chat/sessions/${activeSession.id}/messages`);
+      setChatMessages(res.data || []);
+    } catch (err) {
+      console.error("Failed to fetch messages context stream:", err);
+    }
+  };
+
+  const handleSelectSession = (session) => {
+    if (session.status === 'completed' || session.status === 'closed') return;
+    audio.silence();
+    audio.stopListening();
+    if (session.channel === 'voice') {
+      audio.setVoiceModeActive(true);
+    } else {
+      audio.setVoiceModeActive(false);
+    }
+    setActiveSession(session);
+  };
+
+  const handleCreatePool = async (e) => {
+    e.preventDefault();
+    if (!newPoolName.trim()) return;
+    setIsCreatingPool(true);
+    try {
+      const res = await API.post("/livechat/pools", { name: newPoolName.trim() });
+      const targetPool = res.data.pool || res.data;
+      setPools([...pools, targetPool]);
+      if (!activePoolId) setActivePoolId(targetPool.id);
+      setNewPoolName("");
+      setIsPoolModalOpen(false);
+    } catch (err) {
+      alert("Failed to build pool node.");
+    } finally {
+      setIsCreatingPool(false);
+    }
+  };
+
+  const handleDeletePool = async (poolId, e) => {
+    e.stopPropagation(); 
+    if (!window.confirm("Purge selected routing pool?")) return;
+    try {
+      await API.delete(`/livechat/pools/${poolId}`);
+      const remainingPools = pools.filter(p => p.id !== poolId);
+      setPools(remainingPools);
+      if (activePoolId === poolId) {
+        setActivePoolId(remainingPools[0]?.id || null);
+        setActiveSession(null);
+      }
+    } catch (err) {
+      alert("Pool clearance rejected.");
+    }
+  };
+
+  const handleTakeOverConversation = async () => {
+    if (!activeSession) return;
+    try {
+      await API.post(`/livechat/sessions/${activeSession.id}/takeover`);
+      setActiveSession({ ...activeSession, status: 'agent_connected' });
+      if (activeSession.channel === 'voice') {
+        audio.setVoiceModeActive(true);
+      }
+      if (socketRef.current) {
+        socketRef.current.emit("operator_takeover", { sessionId: activeSession.id });
+      }
+      fetchIncomingQueues();
+    } catch (err) {
+      alert("Takeover request rejected.");
+    }
+  };
+
+  const handleSendAgentReply = async () => {
+    if (!agentReplyText.trim() || !activeSession) return;
+    try {
+      const textToSend = agentReplyText.trim();
+      setAgentReplyText(""); 
+      
+      const timestamp = new Date().toISOString();
+
+      if (socketRef.current) {
+        socketRef.current.emit("send_chat_message", {
+          sessionId: activeSession.id,
+          role: 'bot',
+          content: textToSend
+        });
+      }
+
+      setChatMessages(prev => [...prev, { role: 'bot', content: textToSend, sent_at: timestamp }]);
+      await API.post(`/chat/sessions/${activeSession.id}/messages`, { role: 'bot', content: textToSend });
+    } catch (err) {
+      console.error("Message pipe break:", err);
+    }
+  };
+
+  const handleDirectVoiceSubmission = async (spokenText) => {
+    if (!spokenText || !spokenText.trim() || !activeSessionRef.current) return;
+    try {
+      const textToSend = spokenText.trim();
+      const timestamp = new Date().toISOString();
+      const currentId = activeSessionRef.current.id;
+
+      if (socketRef.current) {
+        socketRef.current.emit("send_chat_message", {
+          sessionId: currentId,
+          role: 'bot',
+          content: textToSend
+        });
+      }
+
+      setChatMessages(prev => [...prev, { role: 'bot', content: textToSend, sent_at: timestamp }]);
+      await API.post(`/chat/sessions/${currentId}/messages`, { role: 'bot', content: textToSend });
+    } catch (err) {
+      console.error("Automated audio processing pipe broke down:", err);
+    }
+  };
+
+  const handleEndConversation = async () => {
+    if (!activeSession) return;
+    if (!window.confirm("Terminate active conversation channel?")) return;
+
+    try {
+      const targetSessionId = activeSession.id;
+      const closingLogText = "🛑 Live customer session ended. Manual operator override link terminated successfully.";
+
+      audio.silence();
+      audio.stopListening();
+      audio.setVoiceModeActive(false);
+
+      if (socketRef.current) {
+        socketRef.current.emit("send_chat_message", {
+          sessionId: targetSessionId,
+          role: 'system',
+          content: "session ended"
+        });
+      }
+
+      setActiveSession(prev => prev ? { ...prev, status: 'completed' } : null);
+
+      await API.patch(`/chat/sessions/${targetSessionId}/transfer`, { status: 'completed' });
+      await API.post(`/chat/sessions/${targetSessionId}/messages`, { role: 'system', content: closingLogText });
+
+      fetchIncomingQueues();
+    } catch (err) {
+      console.error("Clean wrap pipeline warning:", err);
+    }
+  };
+
+  const handleToggleAgentMicrophone = () => {
+    if (audio.voiceModeActive) {
+      audio.stopListening();
+      audio.silence();
+      audio.setVoiceModeActive(false);
+    } else {
+      audio.setVoiceModeActive(true);
+    }
+  };
+
+  return (
+    <div className="flex h-screen bg-[#f4f7fc] font-sans overflow-hidden select-none text-slate-700">
+      
+      {/* ── LEFT ARCHITECTURE POOLS SIDEBAR ── */}
+      <aside className="w-64 bg-white border-r border-slate-200 flex flex-col shadow-sm z-20 shrink-0">
+        <div className="h-16 flex items-center px-6 border-b border-slate-100 gap-3">
+          <button onClick={() => navigate("/dashboard")} className="p-1.5 hover:bg-slate-50 text-slate-500 rounded-lg border">
+            <ArrowLeft size={14} />
+          </button>
+          <span className="text-sm font-black tracking-tight text-slate-800">Dashboard</span>
+        </div>
+        
+        <div className="p-4 flex-1 overflow-y-auto flex flex-col justify-between">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 block">Operational Pools</label>
+              <button onClick={() => setIsPoolModalOpen(true)} className="p-1 text-[#714B67] hover:bg-red-50 rounded border border-[#714B67]/30/50" title="Create Routing Pool">
+                <Plus size={12} />
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              {pools.length === 0 ? (
+                <p className="text-xs text-slate-400 font-medium italic p-2 bg-slate-50 rounded-xl text-center">No active queues inside engine database.</p>
+              ) : (
+                pools.map(pool => (
+                  <div 
+                    key={pool.id}
+                    onClick={() => { setActivePoolId(pool.id); setActiveSession(null); }}
+                    className={`w-full flex items-center justify-between px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer group ${activePoolId === pool.id ? 'bg-[#714B67] border-[#714B67] text-white shadow-md' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                  >
+                    <span className="truncate pr-2">{pool.name}</span>
+                    <button 
+                      onClick={(e) => handleDeletePool(pool.id, e)}
+                      className={`p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity ${activePoolId === pool.id ? 'text-white/80 hover:text-white hover:bg-white/10' : 'text-slate-400 hover:text-rose-500 hover:bg-rose-50'}`}
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* CORE CONTROL ROOM DESK CHAT LAYOUT */}
+      <div className="flex-1 flex flex-col h-screen overflow-hidden">
+        <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-500">
+            <Headphones size={16}/> <span>&gt; Live Support Desk Console Matrix</span>
+          </div>
+          <button onClick={fetchIncomingQueues} className="p-2 text-slate-400 hover:text-slate-600 bg-slate-50 border rounded-lg shadow-sm">
+            <RefreshCcw size={14} />
+          </button>
+        </header>
+
+        <div className="flex flex-1 overflow-hidden bg-white">
+          {/* QUEUE SEQUENCE TIMELINE STRIPS */}
+          <div className="w-80 border-r border-slate-200 bg-slate-50/50 flex flex-col h-full">
+            <div className="p-4 border-b border-slate-200 bg-white flex justify-between items-center shrink-0">
+              <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Escalation Channels</span>
+              <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-rose-50 text-rose-500 border border-rose-100">{incomingSessions.length} Registered</span>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-2">
+              {incomingSessions.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-400 font-semibold border border-dashed rounded-xl bg-white mt-2 shadow-sm">
+                  Queue tracking clear. No incoming customer streams require support injection.
+                </div>
+              ) : (
+                incomingSessions.map(session => {
+                  const isFinished = session.status === 'completed' || session.status === 'closed';
+                  return (
+                    <div 
+                      key={session.id}
+                      onClick={() => !isFinished && handleSelectSession(session)}
+                      className={`p-4 rounded-xl border transition-all bg-white shadow-sm ${
+                        isFinished 
+                          ? 'opacity-50 border-slate-200 bg-slate-100/40 cursor-not-allowed select-none' 
+                          : activeSession?.id === session.id 
+                            ? 'border-[#714B67] ring-1 ring-[#714B67]/30 cursor-pointer' 
+                            : 'border-slate-200/80 hover:border-slate-300 cursor-pointer'
+                      }`}
+                    >
+                      <div className="flex justify-between items-start mb-1">
+                        <span className="text-xs font-black text-slate-800 truncate max-w-[140px]">{session.userIdentifier || "Guest Vector Thread"}</span>
+                        <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                          isFinished
+                            ? 'bg-amber-100 text-amber-700 border border-amber-300/60 font-black shadow-sm'
+                            : session.status === 'agent_connected' 
+                              ? 'bg-green-50 text-green-600 border border-green-100' 
+                              : 'bg-amber-50 text-amber-600 border border-amber-100 animate-pulse'
+                        }`}>
+                          {isFinished ? 'Completed' : session.status === 'agent_connected' ? 'Connected' : 'In Queue'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center text-[9px] font-mono mt-1 text-slate-400">
+                        <span className="truncate max-w-[150px]">Hook Token: {session.id.slice(0, 8)}...</span>
+                        <span className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider ${
+                          session.channel === 'voice' 
+                            ? 'bg-rose-100 text-rose-600 border border-rose-200' 
+                            : session.channel === 'chat'
+                              ? 'bg-purple-100 text-purple-600 border border-purple-200'
+                              : session.channel === 'web_demo'
+                                ? 'bg-blue-100 text-blue-600 border border-blue-200'
+                                : 'bg-emerald-100 text-emerald-600 border border-emerald-200'
+                        }`}>
+                          {session.channel === 'voice' ? 'Call' : session.channel === 'chat' ? 'Text' : session.channel === 'web_demo' ? 'Demo' : 'Widget'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* DYNAMIC FEED DESK TERMINAL */}
+          <div className="flex-1 flex flex-col h-full bg-slate-50/30">
+            {activeSession ? (
+              <>
+                {/* DYNAMIC HEADER BASED ON CALL VS CHAT */}
+                <div className={`border-b px-6 py-4 flex items-center justify-between shadow-sm z-10 shrink-0 transition-all duration-300 ${
+                  activeSession.channel === 'voice' 
+                    ? 'bg-rose-50/60 border-rose-200 text-rose-900' 
+                    : 'bg-indigo-50/60 border-indigo-200 text-indigo-900'
+                }`}>
+                  <div className="flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center border shadow-sm ${
+                      activeSession.channel === 'voice' 
+                        ? 'bg-rose-100 border-rose-300 text-rose-600 animate-pulse' 
+                        : 'bg-indigo-100 border-indigo-300 text-indigo-600'
+                    }`}>
+                      {activeSession.channel === 'voice' ? <Headphones size={20} /> : <Bot size={20} />}
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                        {activeSession.userIdentifier || "Customer Handshake Instance"}
+                        <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-widest ${
+                          activeSession.channel === 'voice'
+                            ? 'bg-rose-600 text-white animate-bounce'
+                            : 'bg-indigo-600 text-white'
+                        }`}>
+                          {activeSession.channel === 'voice' ? '📞 LIVE CALL SESSION' : '💬 TEXT CHAT SESSION'}
+                        </span>
+                      </h3>
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${
+                          activeSession.status === 'completed'
+                            ? 'bg-amber-100 border border-amber-300/80 text-amber-700 font-black shadow-sm'
+                            : 'bg-slate-100 border border-slate-200 text-slate-500 font-mono'
+                        }`}>
+                          Status: {activeSession.status === 'completed' ? 'Completed Archive' : activeSession.status?.toUpperCase()}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {activeSession.status === 'agent_connected' && (
+                      <button 
+                        onClick={handleEndConversation}
+                        className="flex items-center gap-2 text-xs font-black uppercase tracking-wider px-4 py-2.5 rounded-xl shadow-sm transition-all bg-rose-600 hover:bg-rose-700 text-white border border-rose-700 shadow-md"
+                      >
+                        <AlertOctagon size={13}/> Terminate Session
+                      </button>
+                    )}
+
+                    {activeSession.status === 'completed' && (
+                      <div className="flex items-center gap-2 bg-amber-50 text-amber-600 border border-amber-200 text-xs font-black uppercase tracking-widest px-4 py-2.5 rounded-xl shadow-sm select-none">
+                        🔒 Session Locked & Completed
+                      </div>
+                    )}
+
+                    {activeSession.status !== 'agent_connected' && activeSession.status !== 'completed' && (
+                      <button 
+                        onClick={handleTakeOverConversation}
+                        className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider px-5 py-2.5 rounded-xl shadow-md hover:scale-[1.02] active:scale-95 transition-all duration-150"
+                      >
+                        <UserCheck size={14} className="animate-pulse"/> Intercept & Claim Session
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* CALL INDICATOR ALERTER */}
+                {activeSession.channel === 'voice' && activeSession.status === 'agent_connected' && (
+                  <div className="bg-gradient-to-r from-rose-500 to-pink-500 text-white px-6 py-2 flex items-center justify-between text-xs font-bold shadow-inner shrink-0">
+                    <span className="flex items-center gap-2 animate-pulse">
+                      <Mic size={14} /> Telephony Channel Audio Streaming Live — Microphone Auto-engaged
+                    </span>
+                    <span className="text-[10px] font-black font-mono tracking-widest bg-black/20 px-2 py-0.5 rounded">
+                      VOICE MODEM ACTIVE
+                    </span>
+                  </div>
+                )}
+
+                {/* VISUAL TRANSCRIPT DISPLAY BOX (LIGHT BG) */}
+                <div className="flex-1 overflow-y-auto px-6 py-6 space-y-4 bg-slate-50/60">
+                  {chatMessages.map((msg, index) => {
+                    if (msg.role === 'system') {
+                      return (
+                        <div key={index} className="flex justify-center my-1">
+                          <span className="px-3 py-1 text-[9px] font-black font-mono rounded-md uppercase tracking-wider border border-dashed bg-slate-200/60 text-slate-500 border-slate-300">
+                            {msg.content}
+                          </span>
+                        </div>
+                      );
+                    }
+
+                    const isUser = msg.role === 'user';
+                    return (
+                      <div key={index} className={`flex flex-col ${isUser ? 'items-start' : 'items-end'}`}>
+                        <div className={`max-w-[70%] px-4 py-2.5 rounded-2xl text-xs font-medium leading-relaxed shadow-sm transition-all duration-200 ${
+                          activeSession.channel === 'voice'
+                            ? isUser
+                              ? 'bg-rose-50/80 border border-rose-200 text-rose-950 rounded-bl-sm'
+                              : 'bg-rose-600 text-white rounded-br-sm shadow-md'
+                            : isUser
+                              ? 'bg-white border border-slate-200 text-slate-800 rounded-bl-sm'
+                              : 'bg-indigo-600 text-white rounded-br-sm'
+                        }`}>
+                          {msg.content}
+                        </div>
+                        <span className="text-[9px] font-mono mt-1 px-1 text-slate-400">
+                          {new Date(msg.sent_at || Date.now()).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  <div ref={chatEndRef} />
+                </div>
+
+                {/* TEXT INPUT ENGINE WRAPPER CONTROL INTERFACE */}
+                <div className="p-4 border-t shrink-0 bg-white border-slate-200">
+                  <div className="flex gap-2 items-center">
+                    
+                    {activeSession.channel === 'voice' && (
+                      <button 
+                        type="button"
+                        onClick={handleToggleAgentMicrophone}
+                        disabled={activeSession.status !== 'agent_connected' || activeSession.status === 'completed'}
+                        className={`w-11 h-11 rounded-xl flex items-center justify-center border transition-all shrink-0 ${
+                          audio.voiceModeActive 
+                            ? 'bg-rose-500 text-white border-rose-500 animate-pulse shadow-md' 
+                            : 'bg-slate-100 text-slate-400 border-slate-200 hover:bg-slate-200'
+                        } disabled:opacity-40`}
+                        title={audio.voiceModeActive ? "Continuous Voice Active" : "Speak response"}
+                      >
+                        {audio.voiceModeActive ? <Mic size={16} /> : <MicOff size={16} className="opacity-60" />}
+                      </button>
+                    )}
+
+                    <input 
+                      type="text" 
+                      value={agentReplyText} 
+                      onChange={(e) => setAgentReplyText(e.target.value)} 
+                      onKeyDown={(e) => e.key === 'Enter' && handleSendAgentReply()} 
+                      disabled={activeSession.status !== 'agent_connected' || activeSession.status === 'completed'} 
+                      placeholder={
+                        activeSession.status === 'completed' 
+                          ? "This conversation is closed." 
+                          : activeSession.status !== 'agent_connected' 
+                            ? "Automation override required..." 
+                            : audio.voiceModeActive 
+                              ? "Voice capture streaming live..." 
+                              : "Type response to customer..."
+                      } 
+                      className={`flex-1 border rounded-xl px-4 py-3 text-xs font-bold focus:outline-none disabled:opacity-50 transition-colors ${
+                        activeSession.channel === 'voice'
+                          ? 'bg-slate-50 border-rose-200 focus:border-rose-500 focus:bg-white text-slate-800 placeholder-slate-400'
+                          : 'bg-slate-50 border-slate-200 focus:border-indigo-500 focus:bg-white text-slate-800'
+                      }`} 
+                    />
+                    <button 
+                      onClick={handleSendAgentReply} 
+                      disabled={activeSession.status !== 'agent_connected' || activeSession.status === 'completed' || !agentReplyText.trim()} 
+                      className={`px-5 h-11 text-xs font-bold rounded-xl disabled:opacity-40 transition-all shadow-sm ${
+                        activeSession.channel === 'voice'
+                          ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                          : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                      }`}
+                    >
+                      Send Message
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center text-slate-400">
+                <Headphones size={40} className="text-slate-200 mb-3 animate-pulse" style={{ animationDuration: '4s' }} />
+                <p className="text-xs font-bold uppercase tracking-wider">No active pipeline context loaded</p>
+                <p className="text-[11px] text-slate-400 mt-1 text-center max-w-xs">Select an escalation feed ticket from the queue timeline to view transcripts or override the bot handler.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ── AGENT WORKSPACE POOL NODE CREATION MODAL ── */}
+      {isPoolModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+          <form onSubmit={handleCreatePool} className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden text-slate-700">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <h2 className="text-sm font-black uppercase tracking-wider text-slate-800">Deploy Routing Pool Node</h2>
+              <button type="button" onClick={() => setIsPoolModalOpen(false)} className="text-slate-400 hover:text-slate-600 transition-colors">
+                <X size={18} />
+              </button>
+            </div>
+            
+            <div className="p-6 space-y-4">
+              <div>
+                <label className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1">Pool Name / Department Identifier</label>
+                <input 
+                  type="text" 
+                  autoFocus 
+                  placeholder="e.g. Technical Escalations..." 
+                  value={newPoolName} 
+                  onChange={e => setNewPoolName(e.target.value)} 
+                  className="w-full text-xs font-bold bg-slate-50 border rounded-lg px-4 py-2.5 outline-none focus:border-[#714B67] focus:bg-white text-slate-700" 
+                  required 
+                />
+              </div>
+
+              <button 
+                type="submit" 
+                disabled={isCreatingPool || !newPoolName.trim()} 
+                className="w-full mt-2 py-3 bg-slate-900 text-white rounded-lg font-black text-xs uppercase tracking-widest shadow-sm hover:bg-slate-800 disabled:opacity-50 transition-all"
+              >
+                {isCreatingPool ? "Deploying Node Vector..." : "Commit Pool Architecture Configuration"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+    </div>
+  );
+}

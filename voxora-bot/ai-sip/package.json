@@ -1,0 +1,30 @@
+{
+  "name": "ai-sip",
+  "version": "2.0.0",
+  "description": "Real-time AI SIP voice assistant using Baresip and Sarvam AI",
+  "main": "gateway/app.js",
+  "scripts": {
+    "start:gateway": "node gateway/app.js",
+    "start:chatbot": "node chatbot/app.js",
+    "dev:gateway": "node gateway/app.js",
+    "dev:chatbot": "node chatbot/app.js",
+    "dev": "concurrently \"npm run dev:gateway\" \"npm run dev:chatbot\"",
+    "asterisk:config": "node asterisk/generate-config.js",
+    "asterisk:start": "docker run --name -asterisk -d -p 8088:8088 -p 5060:5060/udp -p 5060:5060/tcp -p 10000-10050:10000-10050/udp --add-host sip.linphone.org:5.135.215.43 -v d://ai-sip/asterisk/config:/etc/asterisk andrius/asterisk:latest",
+    "asterisk:stop": "docker rm -f -asterisk"
+  },
+  "type": "commonjs",
+  "dependencies": {
+    "@google/generative-ai": "^0.24.1",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "mongoose": "^9.7.4",
+    "redis": "^6.1.0",
+    "sarvamai": "^1.1.7",
+    "socket.io": "^4.8.3"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.3"
+  }
+}

@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Voxora</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Icons -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+  <style>
+    :root {
+      --plum: #714B67;
+      --plum-deep: #3D2B38;
+      --plum-mid: #5C3A52;
+      --blush: #e9c1b7;
+      --white: #FFFFFF;
+      --ink: #2C1F28;
+      --muted: #A89CA4;
+      --fh: 'Outfit', sans-serif;
+      --fb: 'Inter', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: #09060a;
+      color: rgba(255,255,255,0.85);
+      font-family: var(--fb);
+      line-height: 1.7;
+    }
+
+    a {
+      text-decoration: none;
+      color: inherit;
+    }
+
+    /* Navbar */
+    #navbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 40px;
+      max-width: 1200px;
+      margin: 0 auto;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+
+    .nav-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nav-logo-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.15);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .nav-logo-mark i {
+      font-size: 18px;
+      color: #fff;
+    }
+
+    .nav-logo-text {
+      font-family: var(--fh);
+      font-weight: 700;
+      font-size: 18px;
+      color: #fff;
+    }
+
+    .nav-home-btn {
+      font-family: var(--fh);
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--blush);
+      border: 1px solid rgba(233,193,183,0.3);
+      padding: 8px 18px;
+      border-radius: 50px;
+      transition: all 0.25s;
+    }
+
+    .nav-home-btn:hover {
+      background: var(--plum);
+      color: #fff;
+      border-color: var(--plum);
+    }
+
+    /* Content Wrapper */
+    .content-container {
+      max-width: 800px;
+      margin: 80px auto;
+      padding: 0 24px;
+    }
+
+    h1 {
+      font-family: var(--fh);
+      font-size: clamp(32px, 5vw, 48px);
+      font-weight: 800;
+      color: #fff;
+      line-height: 1.1;
+      margin-bottom: 16px;
+    }
+
+    .last-updated {
+      font-size: 14px;
+      color: var(--blush);
+      margin-bottom: 48px;
+    }
+
+    section {
+      margin-bottom: 40px;
+    }
+
+    h2 {
+      font-family: var(--fh);
+      font-size: 24px;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 16px;
+      border-left: 3px solid var(--plum);
+      padding-left: 14px;
+    }
+
+    p {
+      margin-bottom: 20px;
+      color: rgba(255,255,255,0.75);
+    }
+
+    ul {
+      list-style-type: disc;
+      padding-left: 20px;
+      margin-bottom: 20px;
+      color: rgba(255,255,255,0.75);
+    }
+
+    li {
+      margin-bottom: 8px;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid rgba(255,255,255,0.05);
+      padding: 40px 24px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 120px;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <nav id="navbar">
+      <a href="landing.html" class="nav-logo">
+        <div class="nav-logo-mark"><i class="ph-bold ph-chats-teardrop"></i></div>
+        <span class="nav-logo-text">Voxora</span>
+      </a>
+      <a href="landing.html" class="nav-home-btn"><i class="ph-bold ph-house" style="margin-right: 6px;"></i>Back to Home</a>
+    </nav>
+  </header>
+
+  <main class="content-container">
+    <h1>Privacy Policy</h1>
+    <div class="last-updated">Last Updated: June 26, 2026</div>
+
+    <section>
+      <h2>1. Introduction</h2>
+      <p>Welcome to Voxora. We respect your privacy and are committed to protecting your personal data. This Privacy Policy describes how we collect, use, store, and share your information when you visit our website, use our platform, or interact with our services.</p>
+    </section>
+
+    <section>
+      <h2>2. Information We Collect</h2>
+      <p>We may collect and process the following categories of information about you:</p>
+      <ul>
+        <li><strong>Account Information:</strong> Name, business email address, company name, phone number, and account credentials when you register.</li>
+        <li><strong>Billing and Transactional Data:</strong> Payment details, subscription history, and service configuration.</li>
+        <li><strong>Usage and Analytics:</strong> IP address, browser type, device info, platform interaction data, and session recordings using cookies or web beacons.</li>
+        <li><strong>Chat and Voice Conversations:</strong> Dialogues, intents, customer configurations, and settings parsed by your deployed Voxora agents.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>3. How We Use Your Information</h2>
+      <p>We use your collected information to provide, improve, and secure our AI chatbot builder services, including:</p>
+      <ul>
+        <li>Processing account creation and managing billing profiles.</li>
+        <li>Deploying and refining AI voice/chat flows based on intent training data.</li>
+        <li>Analyzing service performance to fix bugs and improve usability.</li>
+        <li>Communicating updates, notifications, and customer support.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>4. Data Sharing and Transfers</h2>
+      <p>We do not sell your personal data. We only share information with verified third-party service providers (like payment processors and cloud infrastructure hosts) under strict confidentiality agreements. Your data may be processed in global data centers, complying with international data transfer standards.</p>
+    </section>
+
+    <section>
+      <h2>5. Your Rights and Choices</h2>
+      <p>Depending on your jurisdiction (e.g., GDPR in Europe, CCPA in California), you have rights regarding your personal data:</p>
+      <ul>
+        <li>The right to access, export, or correct your personal data.</li>
+        <li>The right to request the complete deletion of your account and related metadata.</li>
+        <li>The right to opt-out of marketing communications or targeted tracking.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>6. Security</h2>
+      <p>We apply enterprise-grade security measures, including End-to-End TLS encryption and regular security audits, to ensure your business data is protected against unauthorized access or breaches.</p>
+    </section>
+
+    <section>
+      <h2>7. Contact Us</h2>
+      <p>If you have any questions or concerns about our privacy practices, please contact us at privacy@voxora.com.</p>
+    </section>
+  </main>
+
+  <footer>
+    <span>&copy; 2026 Voxora. All rights reserved. Built for modern conversational AI.</span>
+  </footer>
+
+</body>
+</html>

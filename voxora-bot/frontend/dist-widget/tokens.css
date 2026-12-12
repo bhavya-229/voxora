@@ -1,0 +1,46 @@
+:root {
+  /* Core palette */
+  --plum:        #714B67;
+  --plum-deep:   #3D2B38;
+  --plum-mid:    #5C3A52;
+  --plum-light:  #9A6B8A;
+  --plum-ghost:  rgba(113,75,103,0.08);
+  --plum-glow:   rgba(113,75,103,0.22);
+  --plum-glow2:  rgba(113,75,103,0.45);
+
+  --blush:       #E9C1B7;
+  --blush-light: #F4DDD7;
+  --blush-deep:  #D4A090;
+  --blush-ghost: rgba(233,193,183,0.15);
+
+  --orchid:      #C98EA0;
+  --orchid-glow: rgba(201,142,160,0.2);
+
+  --white:       #FFFFFF;
+  --off-white:   #1A1A1A;
+  --ink:         #2C1F28;
+  --muted:       #7A6870;
+  --muted-light: #A89CA4;
+
+  /* Surface layers */
+  --surface-0:   #FFFFFF;
+  --surface-1:   #FDF8F6;
+  --surface-2:   #F8EEE9;
+  --surface-dark:#1A0F15;
+  --surface-dark2:#231520;
+
+  /* Type */
+  --fh: 'Outfit', sans-serif;
+  --fb: 'Inter', sans-serif;
+  --fm: 'JetBrains Mono', monospace;
+
+  /* Spacing — side padding stays 80px on normal screens, but grows past 1280px
+     viewport width so section content lines up with the navbar's 1280px max-width */
+  --side-pad: max(80px, calc((100vw - 1280px) / 2));
+  --sec-pad: 120px var(--side-pad);
+  --sec-pad-sm: 80px 40px;
+
+  /* Easing */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}

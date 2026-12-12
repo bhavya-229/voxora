@@ -1,0 +1,49 @@
+name: Deploy Telephony Backend Service
+
+on:
+  push:
+    branches:
+      - livepos-bhavya # Triggers when you push to your normal branch
+    paths:
+      - 'telephony-backend-service/**' # But ONLY if files in the telephony folder changed
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Deploy to DigitalOcean Droplet via SSH
+        uses: appleboy/ssh-action@master
+        env:
+          PAT_TOKEN: ${{ secrets.PAT_TOKEN }}
+        with:
+          host: ${{ secrets.TELEPHONY_DROPLET_IP }}
+          username: ${{ secrets.TELEPHONY_DROPLET_USER }}
+          password: ${{ secrets.TELEPHONY_DROPLET_PASSWORD }}
+          port: 22
+          envs: PAT_TOKEN
+          script: |
+            echo "🚀 Starting Telephony Service deployment..."
+            
+            # Navigate to your deployment target directory on the droplet
+            cd ~/voxora-telephony
+            
+            # Inject PAT_TOKEN dynamically into the git pull URL to authenticate private repo access
+            REMOTE_URL=$(git remote get-url origin)
+            SECURE_URL=$(echo $REMOTE_URL | sed -E 's|https://[^@]+@|https://|' | sed -E "s|https://|https://x-access-token:${PAT_TOKEN}@|")
+            
+            echo "📥 Fetching latest changes from private repository..."
+            git pull "$SECURE_URL" livepos-bhavya
+            
+            # Navigate to the service folder
+            cd telephony-backend-service
+            
+            # Shut down old containers, rebuild and start background service
+            echo "🐳 Rebuilding and starting Docker Compose containers..."
+            docker-compose down
+            docker-compose up -d --build
+            
+            echo "🟢 Telephony Service deployed successfully!"

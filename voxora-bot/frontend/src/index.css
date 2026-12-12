@@ -1,0 +1,193 @@
+@import "../public/tokens.css";
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* ── Voxora Brand Fonts (matching landing page) ── */
+  --font-sans: 'Outfit', 'Inter', system-ui, sans-serif;
+  --font-display: 'Outfit', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+
+  /* ── Voxora Plum Palette Tokens ── */
+  --color-beige-50:  #ffffff;
+  --color-beige-100: #ffffff;
+  --color-beige-200: #f8fafc;
+  --color-beige-300: #e2e8f0;
+  --color-brand-red: var(--plum);
+  --color-brand-red-deep: var(--plum-mid);
+
+  /* Custom and legacy Slate color extensions */
+  --color-slate-50:  #f8fafc;
+  --color-slate-100: #f1f5f9;
+  --color-slate-150: #eceef2;
+  --color-slate-200: #e2e8f0;
+  --color-slate-250: #dadfe9;
+  --color-slate-300: #cbd5e1;
+  --color-slate-355: #cbd5e1;
+  --color-slate-400: #94a3b8;
+  --color-slate-455: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-555: #64748b;
+  --color-slate-600: #475569;
+  --color-slate-700: #334155;
+  --color-slate-705: #334155;
+  --color-slate-750: #253041;
+  --color-slate-800: #1e293b;
+  --color-slate-805: #1e293b;
+  --color-slate-850: #141e30;
+  --color-slate-855: #1e293b;
+  --color-slate-900: #0f172a;
+  --color-slate-950: #020617;
+}
+
+body, input, select, textarea, button {
+  font-family: 'Outfit', 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  letter-spacing: 0.015em;
+}
+
+html {
+  font-size: 102%; /* Globally increases font sizes slightly */
+}
+
+/* System-wide font-weight adjustments to make text sharper */
+.font-black, h1, h2 {
+  font-weight: 700 !important; /* Lighter than 900 for a sharper, premium look */
+  letter-spacing: -0.01em !important;
+}
+.font-bold, h3, h4 {
+  font-weight: 600 !important; /* Lighter than 700 */
+  letter-spacing: 0.01em !important;
+}
+.font-semibold, h5, h6 {
+  font-weight: 500 !important; /* Lighter than 600 */
+  letter-spacing: 0.015em !important;
+}
+
+
+/* 🌙 Robust Global Dark Mode Selectors & Typo Fixes */
+.dark body {
+  background-color: var(--color-slate-950) !important;
+  color: var(--color-slate-100) !important;
+}
+
+/* Forms: Input, Select, Textarea */
+.dark input:not([type="checkbox"]):not([type="radio"]),
+.dark select,
+.dark textarea {
+  background-color: var(--color-slate-900) !important;
+  color: var(--color-slate-100) !important;
+  border-color: var(--color-slate-800) !important;
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: var(--color-slate-500) !important;
+}
+
+.dark input:focus,
+.dark select:focus,
+.dark textarea:focus {
+  border-color: #714B67 !important;
+  box-shadow: 0 0 0 2px rgba(113, 75, 103, 0.15) !important;
+}
+
+/* Cards & Containers */
+.dark .bg-white {
+  background-color: var(--color-slate-900) !important;
+}
+
+.dark .bg-slate-50,
+.dark .bg-slate-50\/80,
+.dark .bg-slate-50\/60,
+.dark .bg-slate-50\/50,
+.dark .bg-slate-50\/40,
+.dark .bg-slate-50\/20,
+.dark .bg-slate-50\/10 {
+  background-color: var(--color-slate-950) !important;
+}
+
+/* Borders */
+.dark .border-slate-200,
+.dark .border-slate-100,
+.dark .border-gray-200,
+.dark .border-slate-200\/80,
+.dark .border-slate-200\/60,
+.dark .border-slate-200\/40 {
+  border-color: var(--color-slate-800) !important;
+}
+
+/* Text Colors */
+.dark .text-slate-800,
+.dark .text-slate-700,
+.dark .text-slate-650,
+.dark .text-slate-600 {
+  color: var(--color-slate-100) !important;
+}
+
+.dark .text-slate-900 {
+  color: var(--color-slate-50) !important;
+}
+
+.dark .text-slate-500,
+.dark .text-slate-400,
+.dark .text-slate-450,
+.dark .text-slate-455,
+.dark .text-gray-500 {
+  color: var(--color-slate-400) !important;
+}
+
+.dark .text-slate-300,
+.dark .text-slate-200 {
+  color: var(--color-slate-300) !important;
+}
+
+.dark .text-slate-100,
+.dark .text-slate-50 {
+  color: var(--color-slate-950) !important;
+}
+
+/* 🌙 React Flow Controls Dark Theme */
+.dark .react-flow__controls {
+  background-color: var(--color-slate-900) !important;
+  border: 1px solid var(--color-slate-800) !important;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -4px rgba(0, 0, 0, 0.3) !important;
+}
+
+.dark .react-flow__controls-button {
+  background-color: var(--color-slate-900) !important;
+  color: var(--color-slate-200) !important;
+  border-bottom: 1px solid var(--color-slate-800) !important;
+}
+
+.dark .react-flow__controls-button:hover {
+  background-color: var(--color-slate-800) !important;
+}
+
+.dark .react-flow__controls-button svg {
+  fill: var(--color-slate-200) !important;
+  stroke: var(--color-slate-200) !important;
+}
+
+/* 🌙 Scrollbar Dark Theme Override */
+.dark ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.dark ::-webkit-scrollbar-track {
+  background: var(--color-slate-950) !important;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: var(--color-slate-800) !important;
+  border-radius: 9999px;
+  border: 2px solid var(--color-slate-950);
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: var(--color-slate-705) !important;
+}
+.dark {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-slate-800) var(--color-slate-950);
+}
